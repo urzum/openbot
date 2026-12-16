@@ -1,0 +1,54 @@
+name: Urzum server image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    name: Build the server image of the fork
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the fork
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: ./.github/actions/setup-bun
+
+      - name: Install provider control artifacts
+        run: |
+          bun scripts/install-codex-runtime.ts linux x64
+          bun scripts/install-claude-runtime.ts linux x64
+          bun scripts/install-grok-runtime.ts linux x64
+
+      - name: Build the AppImage
+        run: bun run dist:linux
+
+      - name: Build the image
+        run: |
+          set -euo pipefail
+          mkdir image
+          mv dist/*.AppImage image/OpenBot.AppImage
+          docker build --file docker/Dockerfile \
+            --build-arg "VERSION=urzum-${GITHUB_SHA::7}" --build-arg "REVISION=$GITHUB_SHA" \
+            --tag openbot-fork-base image
+          cat > Dockerfile.urzum <<'DOCKERFILE'
+          FROM openbot-fork-base
+          USER root
+          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y ffmpeg tesseract-ocr tesseract-ocr-por python3-venv python3-pip time xz-utils unzip libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 libxext6 libx11-6 libgl1 libegl1 libfontconfig1 fonts-liberation libvulkan1 mesa-vulkan-drivers vulkan-tools && rm -rf /var/lib/apt/lists/*
+          USER openbot
+          DOCKERFILE
+          docker build --file Dockerfile.urzum \
+            --tag "ghcr.io/urzum/openbot:${GITHUB_SHA::7}" --tag ghcr.io/urzum/openbot:latest .
+
+      - name: Push the image
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          docker push "ghcr.io/urzum/openbot:${GITHUB_SHA::7}"
+          docker push ghcr.io/urzum/openbot:latest
