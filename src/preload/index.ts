@@ -387,6 +387,7 @@ import {
   decodeEmailThread,
 } from "./email-decoding";
 import { decodeHostReleaseStatusFromMain } from "./host-release-decoding";
+import { decodeKanbanApplyResult, decodeKanbanSnapshot } from "./kanban-decoding";
 import { decodeMacAutomationResults } from "./mac-automation-decoding";
 import {
   decodeAddOrchestratorReply,
@@ -1102,6 +1103,10 @@ const openbotApi: OpenBotDesktopApi = {
     builderOpen: decodeWorkflowBuilderSession,
     builderSend: decodeAgentTask,
     builderRuntime: decodeWorkflowBuilderSession,
+  }),
+  kanban: bridgeGroup(IPC_ENDPOINTS.kanban, {
+    snapshot: decodeKanbanSnapshot,
+    apply: decodeKanbanApplyResult,
   }),
   crm: bridgeGroup(IPC_ENDPOINTS.crm, {
     overview: decodeCrmOverview,

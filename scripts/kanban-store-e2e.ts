@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import type { KanbanChange } from "@openbot/contracts/ipc";
+import { Effect } from "effect";
+import { createKanban } from "../src/backend/urzum/kanban";
+
+const OUT = resolve(import.meta.dirname, "../.openbot-build/kanban-store-e2e");
+
+async function main(): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), "kanban-e2e-"));
+  const path = join(dir, "urzum-crm.db");
+  const open = () => Effect.runPromise(createKanban({ path }));
+  const kanban = await open();
+  const apply = (change: KanbanChange) => Effect.runPromise(kanban.apply(change));
+  const snapshot = () => Effect.runPromise(kanban.snapshot());
+  const refused = async (change: KanbanChange) => {
+    await assert.rejects(apply(change));
+  };
+
+  const created = await apply({ kind: "kanban-create", name: "Produto A", phases: ["Novo", "Contato", "Fechado"] });
+  assert.ok(created.id);
+  const other = await apply({ kind: "kanban-create", name: "Produto B", phases: ["Lead"] });
+  let board = (await snapshot()).kanbans[0];
+  assert.ok(board);
+  assert.deepEqual(
+    board.phases.map((phase) => phase.name),
+    ["Novo", "Contato", "Fechado"],
+  );
+  const [novo, contato, fechado] = board.phases;
+  assert.ok(novo && contato && fechado);
+
+  const tag = await apply({ kind: "tag-create", kanbanId: created.id, name: "Quente", tone: "red" });
+  assert.ok(tag.id);
+  await refused({ kind: "tag-create", kanbanId: created.id, name: "quente" });
+  const foreignTag = await apply({ kind: "tag-create", kanbanId: other.id ?? "", name: "Outra" });
+  assert.ok(foreignTag.id);
+
+  const one = await apply({ kind: "card-create", phaseId: novo.id, title: "Cliente 1", tagIds: [tag.id] });
+  const two = await apply({ kind: "card-create", phaseId: novo.id, title: "Cliente 2" });
+  const three = await apply({ kind: "card-create", phaseId: novo.id, title: "Cliente 3" });
+  assert.ok(one.id && two.id && three.id);
+  await refused({ kind: "card-create", phaseId: novo.id, title: "X", tagIds: [foreignTag.id] });
+
+  await apply({ kind: "card-move", cardId: three.id, phaseId: novo.id, index: 0 });
+  board = (await snapshot()).kanbans[0];
+  assert.ok(board);
+  assert.deepEqual(
+    board.cards.filter((card) => card.phaseId === novo.id).map((card) => card.title),
+    ["Cliente 3", "Cliente 1", "Cliente 2"],
+  );
+  await apply({ kind: "card-move", cardId: one.id, phaseId: contato.id, index: 0 });
+  board = (await snapshot()).kanbans[0];
+  assert.ok(board);
+  assert.deepEqual(
+    board.cards.filter((card) => card.phaseId === novo.id).map((card) => card.title),
+    ["Cliente 3", "Cliente 2"],
+  );
+  assert.deepEqual(board.cards.find((card) => card.id === one.id)?.tagIds, [tag.id]);
+
+  await refused({ kind: "phase-delete", phaseId: contato.id });
+  await apply({ kind: "phase-delete", phaseId: contato.id, moveCardsTo: fechado.id });
+  board = (await snapshot()).kanbans[0];
+  assert.ok(board);
+  assert.equal(board.phases.length, 2);
+  assert.equal(board.cards.find((card) => card.id === one.id)?.phaseId, fechado.id);
+
+  await apply({ kind: "phase-move", phaseId: fechado.id, index: 0 });
+  board = (await snapshot()).kanbans[0];
+  assert.ok(board);
+  assert.deepEqual(
+    board.phases.map((phase) => phase.name),
+    ["Fechado", "Novo"],
+  );
+
+  await apply({ kind: "kanban-update", kanbanId: created.id, agentId: "agent-1", name: "Produto A2" });
+  await apply({ kind: "tag-delete", tagId: tag.id });
+  board = (await snapshot()).kanbans[0];
+  assert.ok(board);
+  assert.equal(board.agentId, "agent-1");
+  assert.equal(board.name, "Produto A2");
+  assert.deepEqual(board.cards.find((card) => card.id === one.id)?.tagIds, []);
+
+  await Effect.runPromise(kanban.close());
+  const reopened = await open();
+  const persisted = await Effect.runPromise(reopened.snapshot());
+  assert.equal(persisted.kanbans.length, 2);
+  await Effect.runPromise(reopened.apply({ kind: "kanban-delete", kanbanId: created.id }));
+  assert.equal((await Effect.runPromise(reopened.snapshot())).kanbans.length, 1);
+  await Effect.runPromise(reopened.close());
+
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(join(OUT, "report.json"), `${JSON.stringify({ ok: true }, null, 2)}\n`);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+await main();

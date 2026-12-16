@@ -1,0 +1,225 @@
+.kanban-window-page {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.kanban-view {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.kanban-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  border-bottom: 1px solid var(--openbot-border);
+}
+
+.kanban-tabs {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  overflow-x: auto;
+}
+
+.kanban-toolbar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.kanban-columns {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  align-items: flex-start;
+  gap: var(--openbot-space-3);
+  overflow: auto;
+  padding: var(--openbot-space-4);
+}
+
+.kanban-column {
+  display: flex;
+  max-height: 100%;
+  min-height: 0;
+  width: 17rem;
+  flex: none;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-2);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-surface);
+}
+
+.kanban-column[data-hover] {
+  border-color: var(--openbot-text-muted);
+}
+
+.kanban-column-head {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.kanban-count {
+  flex: 1;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.kanban-cards {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-height: var(--openbot-control-lg);
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  overflow-y: auto;
+}
+
+.kanban-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1-5);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-sm);
+  background: var(--openbot-bg-control-active);
+  cursor: grab;
+  font-size: var(--openbot-text-md);
+  height: auto;
+  align-items: stretch;
+  justify-content: flex-start;
+  text-align: start;
+  white-space: normal;
+}
+
+.kanban-card[data-dragging] {
+  opacity: 0.4;
+}
+
+.kanban-card-title {
+  overflow-wrap: anywhere;
+}
+
+.kanban-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-1);
+}
+
+.kanban-drop-line {
+  height: var(--openbot-space-1);
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-text-muted);
+}
+
+.kanban-muted {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.kanban-empty-column {
+  padding: var(--openbot-space-2);
+  text-align: center;
+}
+
+.kanban-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-8);
+  text-align: center;
+}
+
+.kanban-empty-title {
+  margin: 0;
+  font-size: var(--openbot-text-lg);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.kanban-dialog.ui-confirm-dialog {
+  width: min(640px, calc(100vw - var(--openbot-space-8)));
+  max-width: none;
+}
+
+.kanban-dialog-body {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--openbot-space-4);
+  overflow-y: auto;
+  padding: var(--openbot-space-6);
+}
+
+.kanban-dialog-title {
+  margin: 0;
+  font-size: var(--openbot-text-lg);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.kanban-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+}
+
+.kanban-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--openbot-space-2);
+}
+
+.kanban-section-title {
+  margin: 0;
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.kanban-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.kanban-row .ui-input {
+  min-width: 0;
+  flex: 1;
+}
+
+.kanban-tag-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+}
+
+.kanban-check {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.kanban-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--openbot-space-2);
+}

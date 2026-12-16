@@ -44,6 +44,7 @@ import type { RoutineFlowsHandle } from "../../backend/routine-flows/routine-flo
 import type { SidebarLayoutStore } from "../../backend/sidebar-layout-store";
 import type { StorageUsageService } from "../../backend/storage-usage";
 import type { TeamChatStore } from "../../backend/team-chat-store";
+import type { KanbanOperations } from "../../backend/urzum/kanban-handle";
 import type { WorkflowsHandle } from "../../backend/workflows/workflows";
 import type { AcpRegistry } from "../acp-registry";
 import type { AgentAccessStore } from "../agent-access-store";
@@ -503,6 +504,8 @@ export type TeamApiWorkflows = Pick<
 
 export type TeamApiCrm = CrmPeopleOperations;
 
+export type TeamApiKanban = KanbanOperations;
+
 export type TeamApiEmail = EmailOperations;
 
 interface TeamApiDefaultProvider {
@@ -827,6 +830,7 @@ export interface TeamApiOptions {
   workflows?: TeamApiWorkflows;
   workflowBuilder?: TeamApiWorkflowBuilder;
   crm?: TeamApiCrm;
+  kanban?: TeamApiKanban;
   email?: TeamApiEmail;
   hiddenAgents?: TeamApiHiddenAgents;
   routineRunPlaces?: TeamApiRoutineRunPlaces;

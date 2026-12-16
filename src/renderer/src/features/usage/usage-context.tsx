@@ -10,7 +10,7 @@ import { desktopEmailHost } from "../email/email-port";
 import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 
-type HostPaneView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard";
+type HostPaneView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "kanban" | "email" | "dashboard";
 
 const context = createSimpleContext({
   name: "UsageProvider",
@@ -93,6 +93,10 @@ const context = createSimpleContext({
       open("crm", serverId, source);
     }
 
+    function openKanban(serverId: string, source: HTMLElement | null) {
+      open("kanban", serverId, source);
+    }
+
     function openEmail(serverId: string, source: HTMLElement | null) {
       open("email", serverId, source);
     }
@@ -132,6 +136,7 @@ const context = createSimpleContext({
       takeWorkflowRequest: () => setWorkflowRequest(undefined),
       openLibrary,
       openCrm,
+      openKanban,
       openEmail,
       openDashboard,
       crmEnabled: crm.enabled,

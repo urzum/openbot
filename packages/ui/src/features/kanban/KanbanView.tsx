@@ -1,0 +1,759 @@
+import {
+  KANBAN_LIMITS,
+  KANBAN_TONES,
+  type Kanban,
+  type KanbanApplyResult,
+  type KanbanChange,
+  type KanbanSnapshot,
+  type KanbanTone,
+} from "@openbot/contracts/ipc";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  ChevronLeft,
+  ChevronRight,
+  ConfirmDialog,
+  Dialog,
+  Field,
+  IconButton,
+  Input,
+  NativeSelect,
+  Plus,
+  Settings,
+  Textarea,
+  Trash2,
+} from "@openbot/ui";
+import { useText } from "@openbot/ui/text";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, For, Show } from "solid-js";
+import {
+  dropIndex,
+  KANBAN_DEFAULT_PHASE_TEXT,
+  KANBAN_TONE_BADGE,
+  KANBAN_TONE_TEXT,
+  type KanbanAgent,
+  uniqueName,
+} from "./kanban-model";
+
+export interface KanbanViewProps {
+  data: KanbanSnapshot | undefined;
+  agents: readonly KanbanAgent[];
+  apply: (change: KanbanChange) => Promise<KanbanApplyResult | null>;
+}
+
+type DialogState =
+  | { kind: "new-board" }
+  | { kind: "settings" }
+  | { kind: "delete-board" }
+  | { kind: "card"; cardId: string | null; phaseId: string }
+  | { kind: "delete-phase"; phaseId: string };
+
+interface DropTarget {
+  phaseId: string;
+  index: number;
+}
+
+function isTone(value: string): value is KanbanTone {
+  return KANBAN_TONES.some((tone) => tone === value);
+}
+
+function ToneSelect(props: { value: KanbanTone; label: string; onChange: (tone: KanbanTone) => void }) {
+  const { t } = useText();
+  return (
+    <NativeSelect
+      size="sm"
+      aria-label={props.label}
+      value={props.value}
+      onChange={(event) => {
+        const next = event.currentTarget.value;
+        if (isTone(next) && next !== props.value) props.onChange(next);
+      }}
+    >
+      <For each={KANBAN_TONES}>{(tone) => <option value={tone}>{t(KANBAN_TONE_TEXT[tone])}</option>}</For>
+    </NativeSelect>
+  );
+}
+
+function DialogFrame(props: { title: string; onClose: () => void; children: JSX.Element }) {
+  return (
+    <Dialog.Root open onOpenChange={(open: boolean) => !open && props.onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay class="ui-confirm-dialog-overlay">
+          <Dialog.Content as="section" class="ui-confirm-dialog kanban-dialog">
+            <div class="kanban-dialog-body">
+              <Dialog.Title class="kanban-dialog-title">{props.title}</Dialog.Title>
+              {props.children}
+            </div>
+          </Dialog.Content>
+        </Dialog.Overlay>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function NewBoardDialog(props: {
+  onClose: () => void;
+  onCreate: (name: string, description: string) => Promise<void>;
+}) {
+  const { t } = useText();
+  const [name, setName] = createSignal("");
+  const [description, setDescription] = createSignal("");
+  const [busy, setBusy] = createSignal(false);
+  const valid = () => name().trim() !== "" && !busy();
+  const submit = async () => {
+    if (!valid()) return;
+    setBusy(true);
+    try {
+      await props.onCreate(name().trim(), description().trim());
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <DialogFrame title={t("kanban.board.new")} onClose={props.onClose}>
+      <form
+        class="kanban-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <Field label={t("kanban.board.name")} required>
+          <Input
+            value={name()}
+            maxlength={KANBAN_LIMITS.name}
+            onValueChange={setName}
+            ref={(element: HTMLInputElement) => requestAnimationFrame(() => element.focus())}
+          />
+        </Field>
+        <Field label={t("kanban.board.description")}>
+          <Textarea
+            rows={3}
+            value={description()}
+            maxlength={KANBAN_LIMITS.description}
+            onValueChange={setDescription}
+          />
+        </Field>
+        <div class="kanban-dialog-actions">
+          <Button type="button" variant="ghost" onClick={props.onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="submit" disabled={!valid()}>
+            {t("kanban.board.create")}
+          </Button>
+        </div>
+      </form>
+    </DialogFrame>
+  );
+}
+
+function SettingsDialog(props: {
+  board: Kanban;
+  agents: readonly KanbanAgent[];
+  apply: KanbanViewProps["apply"];
+  onClose: () => void;
+  onDeleteBoard: () => void;
+  onDeletePhase: (phaseId: string) => void;
+}) {
+  const { t } = useText();
+  const board = () => props.board;
+  const send = (change: KanbanChange) => void props.apply(change);
+  return (
+    <DialogFrame title={t("kanban.board.settingsTitle", { name: board().name })} onClose={props.onClose}>
+      <div class="kanban-form">
+        <Field label={t("kanban.board.name")}>
+          <Input
+            defaultValue={board().name}
+            maxlength={KANBAN_LIMITS.name}
+            onChange={(event) => {
+              const next = event.currentTarget.value.trim();
+              if (next !== "" && next !== board().name)
+                send({ kind: "kanban-update", kanbanId: board().id, name: next });
+            }}
+          />
+        </Field>
+        <Field label={t("kanban.board.description")}>
+          <Textarea
+            rows={2}
+            defaultValue={board().description}
+            maxlength={KANBAN_LIMITS.description}
+            onChange={(event) => {
+              const next = event.currentTarget.value.trim();
+              if (next !== board().description)
+                send({ kind: "kanban-update", kanbanId: board().id, description: next });
+            }}
+          />
+        </Field>
+        <Field label={t("kanban.board.agent")}>
+          <NativeSelect
+            value={board().agentId ?? ""}
+            onChange={(event) => {
+              const next = event.currentTarget.value === "" ? null : event.currentTarget.value;
+              if (next !== board().agentId) send({ kind: "kanban-update", kanbanId: board().id, agentId: next });
+            }}
+          >
+            <option value="">{t("kanban.board.agentNone")}</option>
+            <For each={props.agents}>{(agent) => <option value={agent.id}>{agent.name}</option>}</For>
+          </NativeSelect>
+        </Field>
+        <section class="kanban-section">
+          <h3 class="kanban-section-title">{t("kanban.phases.title")}</h3>
+          <For each={board().phases}>
+            {(phase, index) => (
+              <div class="kanban-row">
+                <Input
+                  size="sm"
+                  aria-label={t("kanban.phase.name")}
+                  defaultValue={phase.name}
+                  maxlength={KANBAN_LIMITS.name}
+                  onChange={(event) => {
+                    const next = event.currentTarget.value.trim();
+                    if (next !== "" && next !== phase.name)
+                      send({ kind: "phase-update", phaseId: phase.id, name: next });
+                  }}
+                />
+                <ToneSelect
+                  value={phase.tone}
+                  label={t("kanban.phase.tone", { name: phase.name })}
+                  onChange={(tone) => send({ kind: "phase-update", phaseId: phase.id, tone })}
+                />
+                <IconButton
+                  label={t("kanban.phase.moveLeft", { name: phase.name })}
+                  variant="ghost"
+                  disabled={index() === 0}
+                  onClick={() => send({ kind: "phase-move", phaseId: phase.id, index: index() - 1 })}
+                >
+                  <ChevronLeft />
+                </IconButton>
+                <IconButton
+                  label={t("kanban.phase.moveRight", { name: phase.name })}
+                  variant="ghost"
+                  disabled={index() === board().phases.length - 1}
+                  onClick={() => send({ kind: "phase-move", phaseId: phase.id, index: index() + 1 })}
+                >
+                  <ChevronRight />
+                </IconButton>
+                <IconButton
+                  label={t("kanban.phase.remove", { name: phase.name })}
+                  variant="destructive-ghost"
+                  disabled={board().phases.length <= 1}
+                  onClick={() => props.onDeletePhase(phase.id)}
+                >
+                  <Trash2 />
+                </IconButton>
+              </div>
+            )}
+          </For>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={board().phases.length >= KANBAN_LIMITS.phases}
+            onClick={() =>
+              send({
+                kind: "phase-create",
+                kanbanId: board().id,
+                name: uniqueName(
+                  t("kanban.phase.newName"),
+                  board().phases.map((phase) => phase.name),
+                ),
+              })
+            }
+          >
+            <Plus />
+            {t("kanban.phase.add")}
+          </Button>
+        </section>
+        <section class="kanban-section">
+          <h3 class="kanban-section-title">{t("kanban.tags.title")}</h3>
+          <For each={board().tags}>
+            {(tag) => (
+              <div class="kanban-row">
+                <Input
+                  size="sm"
+                  aria-label={t("kanban.tag.name")}
+                  defaultValue={tag.name}
+                  maxlength={KANBAN_LIMITS.name}
+                  onChange={(event) => {
+                    const next = event.currentTarget.value.trim();
+                    if (next !== "" && next !== tag.name) send({ kind: "tag-update", tagId: tag.id, name: next });
+                  }}
+                />
+                <ToneSelect
+                  value={tag.tone}
+                  label={t("kanban.tag.tone", { name: tag.name })}
+                  onChange={(tone) => send({ kind: "tag-update", tagId: tag.id, tone })}
+                />
+                <IconButton
+                  label={t("kanban.tag.remove", { name: tag.name })}
+                  variant="destructive-ghost"
+                  onClick={() => send({ kind: "tag-delete", tagId: tag.id })}
+                >
+                  <Trash2 />
+                </IconButton>
+              </div>
+            )}
+          </For>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={board().tags.length >= KANBAN_LIMITS.tags}
+            onClick={() =>
+              send({
+                kind: "tag-create",
+                kanbanId: board().id,
+                name: uniqueName(
+                  t("kanban.tag.newName"),
+                  board().tags.map((tag) => tag.name),
+                ),
+              })
+            }
+          >
+            <Plus />
+            {t("kanban.tag.add")}
+          </Button>
+        </section>
+        <div class="kanban-dialog-actions">
+          <Button type="button" variant="destructive-ghost" onClick={props.onDeleteBoard}>
+            <Trash2 />
+            {t("kanban.board.delete")}
+          </Button>
+          <Button type="button" onClick={props.onClose}>
+            {t("kanban.board.done")}
+          </Button>
+        </div>
+      </div>
+    </DialogFrame>
+  );
+}
+
+function CardDialog(props: {
+  board: Kanban;
+  cardId: string | null;
+  phaseId: string;
+  apply: KanbanViewProps["apply"];
+  onClose: () => void;
+}) {
+  const { t } = useText();
+  const card = () => props.board.cards.find((item) => item.id === props.cardId);
+  const [title, setTitle] = createSignal(card()?.title ?? "");
+  const [notes, setNotes] = createSignal(card()?.notes ?? "");
+  const [phaseId, setPhaseId] = createSignal(card()?.phaseId ?? props.phaseId);
+  const [tagIds, setTagIds] = createSignal<readonly string[]>(card()?.tagIds ?? []);
+  const [busy, setBusy] = createSignal(false);
+  const valid = () => title().trim() !== "" && !busy();
+  const toggle = (tagId: string, on: boolean) =>
+    setTagIds((current) =>
+      on ? [...current.filter((id) => id !== tagId), tagId] : current.filter((id) => id !== tagId),
+    );
+  const save = async () => {
+    if (!valid()) return;
+    setBusy(true);
+    try {
+      const existing = card();
+      if (existing === undefined) {
+        await props.apply({
+          kind: "card-create",
+          phaseId: phaseId(),
+          title: title().trim(),
+          notes: notes(),
+          tagIds: [...tagIds()],
+        });
+      } else {
+        await props.apply({
+          kind: "card-update",
+          cardId: existing.id,
+          title: title().trim(),
+          notes: notes(),
+          tagIds: [...tagIds()],
+        });
+        if (existing.phaseId !== phaseId())
+          await props.apply({
+            kind: "card-move",
+            cardId: existing.id,
+            phaseId: phaseId(),
+            index: props.board.cards.filter((item) => item.phaseId === phaseId()).length,
+          });
+      }
+      props.onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <DialogFrame title={card() === undefined ? t("kanban.card.new") : t("kanban.card.edit")} onClose={props.onClose}>
+      <form
+        class="kanban-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <Field label={t("kanban.card.title")} required>
+          <Input
+            value={title()}
+            maxlength={KANBAN_LIMITS.name}
+            onValueChange={setTitle}
+            ref={(element: HTMLInputElement) => requestAnimationFrame(() => element.focus())}
+          />
+        </Field>
+        <Field label={t("kanban.card.notes")}>
+          <Textarea rows={5} value={notes()} maxlength={KANBAN_LIMITS.notes} onValueChange={setNotes} />
+        </Field>
+        <Field label={t("kanban.card.phase")}>
+          <NativeSelect value={phaseId()} onChange={(event) => setPhaseId(event.currentTarget.value)}>
+            <For each={props.board.phases}>{(phase) => <option value={phase.id}>{phase.name}</option>}</For>
+          </NativeSelect>
+        </Field>
+        <div class="kanban-tag-picker">
+          <span class="kanban-section-title">{t("kanban.card.tags")}</span>
+          <Show when={props.board.tags.length > 0} fallback={<p class="kanban-muted">{t("kanban.card.noTags")}</p>}>
+            <For each={props.board.tags}>
+              {(tag) => (
+                <label class="kanban-check" for={`kanban-tag-${tag.id}`}>
+                  <Checkbox
+                    id={`kanban-tag-${tag.id}`}
+                    checked={tagIds().includes(tag.id)}
+                    onChange={(event) => toggle(tag.id, event.currentTarget.checked)}
+                  />
+                  <Badge variant={KANBAN_TONE_BADGE[tag.tone]}>{tag.name}</Badge>
+                </label>
+              )}
+            </For>
+          </Show>
+        </div>
+        <div class="kanban-dialog-actions">
+          <Show when={card()}>
+            {(existing) => (
+              <Button
+                type="button"
+                variant="destructive-ghost"
+                onClick={() => {
+                  void props.apply({ kind: "card-delete", cardId: existing().id });
+                  props.onClose();
+                }}
+              >
+                <Trash2 />
+                {t("kanban.card.delete")}
+              </Button>
+            )}
+          </Show>
+          <Button type="button" variant="ghost" onClick={props.onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="submit" disabled={!valid()}>
+            {card() === undefined ? t("kanban.card.create") : t("kanban.card.save")}
+          </Button>
+        </div>
+      </form>
+    </DialogFrame>
+  );
+}
+
+function DeletePhaseDialog(props: {
+  board: Kanban;
+  phaseId: string;
+  apply: KanbanViewProps["apply"];
+  onClose: () => void;
+}) {
+  const { t } = useText();
+  const phase = () => props.board.phases.find((item) => item.id === props.phaseId);
+  const others = () => props.board.phases.filter((item) => item.id !== props.phaseId);
+  const cards = () => props.board.cards.filter((item) => item.phaseId === props.phaseId).length;
+  const [moveTo, setMoveTo] = createSignal(others()[0]?.id ?? "");
+  return (
+    <ConfirmDialog
+      open
+      title={t("kanban.phase.removeTitle", { name: phase()?.name ?? "" })}
+      confirmLabel={t("kanban.phase.removeConfirm")}
+      onCancel={props.onClose}
+      onConfirm={async () => {
+        await props.apply({
+          kind: "phase-delete",
+          phaseId: props.phaseId,
+          ...(cards() > 0 ? { moveCardsTo: moveTo() } : {}),
+        });
+        props.onClose();
+      }}
+    >
+      <Show when={cards() > 0}>
+        <Field label={t("kanban.phase.removeMove")}>
+          <NativeSelect value={moveTo()} onChange={(event) => setMoveTo(event.currentTarget.value)}>
+            <For each={others()}>{(other) => <option value={other.id}>{other.name}</option>}</For>
+          </NativeSelect>
+        </Field>
+      </Show>
+    </ConfirmDialog>
+  );
+}
+
+function Column(props: {
+  board: Kanban;
+  phaseId: string;
+  dragging: string | null;
+  target: DropTarget | null;
+  onDragStart: (cardId: string) => void;
+  onDragEnd: () => void;
+  onTarget: (target: DropTarget | null) => void;
+  onDrop: (phaseId: string, index: number) => void;
+  onOpenCard: (cardId: string) => void;
+  onAddCard: (phaseId: string) => void;
+}) {
+  const { t } = useText();
+  const phase = () => props.board.phases.find((item) => item.id === props.phaseId);
+  const cards = createMemo(() => props.board.cards.filter((card) => card.phaseId === props.phaseId));
+  const tagOf = (tagId: string) => props.board.tags.find((tag) => tag.id === tagId);
+  const hovering = () => props.target?.phaseId === props.phaseId;
+  return (
+    <section class="kanban-column" data-hover={hovering() ? "" : undefined}>
+      <header class="kanban-column-head">
+        <Badge variant={KANBAN_TONE_BADGE[phase()?.tone ?? "gray"]}>{phase()?.name}</Badge>
+        <span class="kanban-count">{cards().length}</span>
+        <IconButton label={t("kanban.card.add")} variant="ghost" onClick={() => props.onAddCard(props.phaseId)}>
+          <Plus />
+        </IconButton>
+      </header>
+      <fieldset
+        class="kanban-cards"
+        aria-label={phase()?.name}
+        onDragOver={(event) => {
+          if (props.dragging === null) return;
+          event.preventDefault();
+          props.onTarget({
+            phaseId: props.phaseId,
+            index: dropIndex(event.currentTarget, event.clientY, props.dragging),
+          });
+        }}
+        onDragLeave={(event) => {
+          const next = event.relatedTarget;
+          if (!(next instanceof Node) || !event.currentTarget.contains(next)) props.onTarget(null);
+        }}
+        onDrop={(event) => {
+          if (props.dragging === null) return;
+          event.preventDefault();
+          props.onDrop(props.phaseId, dropIndex(event.currentTarget, event.clientY, props.dragging));
+        }}
+      >
+        <For each={cards()} fallback={<p class="kanban-muted kanban-empty-column">{t("kanban.phase.empty")}</p>}>
+          {(card, index) => (
+            <>
+              <Show when={hovering() && props.target?.index === index()}>
+                <div class="kanban-drop-line" />
+              </Show>
+              <Button
+                type="button"
+                variant="ghost"
+                class="kanban-card"
+                draggable="true"
+                data-card-id={card.id}
+                data-dragging={props.dragging === card.id ? "" : undefined}
+                onDragStart={(event) => {
+                  event.dataTransfer?.setData("text/plain", card.id);
+                  props.onDragStart(card.id);
+                }}
+                onDragEnd={props.onDragEnd}
+                onClick={() => props.onOpenCard(card.id)}
+              >
+                <span class="kanban-card-title">{card.title}</span>
+                <Show when={card.tagIds.length > 0}>
+                  <span class="kanban-card-tags">
+                    <For each={card.tagIds}>
+                      {(tagId) => (
+                        <Show when={tagOf(tagId)}>
+                          {(tag) => <Badge variant={KANBAN_TONE_BADGE[tag().tone]}>{tag().name}</Badge>}
+                        </Show>
+                      )}
+                    </For>
+                  </span>
+                </Show>
+              </Button>
+            </>
+          )}
+        </For>
+        <Show when={hovering() && props.target !== null && props.target.index >= cards().length && cards().length > 0}>
+          <div class="kanban-drop-line" />
+        </Show>
+      </fieldset>
+    </section>
+  );
+}
+
+export function KanbanView(props: KanbanViewProps) {
+  const { t } = useText();
+  const [selectedId, setSelectedId] = createSignal<string | null>(null);
+  const [dialog, setDialog] = createSignal<DialogState | null>(null);
+  const [dragging, setDragging] = createSignal<string | null>(null);
+  const [target, setTarget] = createSignal<DropTarget | null>(null);
+  const boards = () => props.data?.kanbans ?? [];
+  const board = createMemo(() => boards().find((item) => item.id === selectedId()) ?? boards()[0]);
+  const endDrag = () => {
+    setDragging(null);
+    setTarget(null);
+  };
+  const createBoard = async (name: string, description: string) => {
+    const result = await props.apply({
+      kind: "kanban-create",
+      name,
+      ...(description === "" ? {} : { description }),
+      phases: KANBAN_DEFAULT_PHASE_TEXT.map((key) => t(key)),
+    });
+    if (result?.id) {
+      setSelectedId(result.id);
+      setDialog({ kind: "settings" });
+    } else {
+      setDialog(null);
+    }
+  };
+  const drop = (phaseId: string, index: number) => {
+    const cardId = dragging();
+    endDrag();
+    if (cardId !== null) void props.apply({ kind: "card-move", cardId, phaseId, index });
+  };
+  return (
+    <div class="kanban-view">
+      <header class="kanban-toolbar">
+        <nav class="kanban-tabs" aria-label={t("kanban.tabs.label")}>
+          <For each={boards()}>
+            {(item) => (
+              <Button
+                type="button"
+                size="sm"
+                variant={board()?.id === item.id ? "secondary" : "ghost"}
+                aria-current={board()?.id === item.id ? "page" : undefined}
+                onClick={() => setSelectedId(item.id)}
+              >
+                {item.name}
+              </Button>
+            )}
+          </For>
+        </nav>
+        <div class="kanban-toolbar-actions">
+          <Show when={board()}>
+            <IconButton
+              label={t("kanban.board.settings")}
+              variant="ghost"
+              onClick={() => setDialog({ kind: "settings" })}
+            >
+              <Settings />
+            </IconButton>
+          </Show>
+          <Button
+            type="button"
+            size="sm"
+            disabled={boards().length >= KANBAN_LIMITS.kanbans}
+            onClick={() => setDialog({ kind: "new-board" })}
+          >
+            <Plus />
+            {t("kanban.board.new")}
+          </Button>
+        </div>
+      </header>
+      <Show
+        when={board()}
+        fallback={
+          <Show when={props.data}>
+            <div class="kanban-empty">
+              <h2 class="kanban-empty-title">{t("kanban.empty.title")}</h2>
+              <p class="kanban-muted">{t("kanban.empty.body")}</p>
+              <Button type="button" onClick={() => setDialog({ kind: "new-board" })}>
+                <Plus />
+                {t("kanban.board.new")}
+              </Button>
+            </div>
+          </Show>
+        }
+      >
+        {(current) => (
+          <div class="kanban-columns">
+            <For each={current().phases}>
+              {(phase) => (
+                <Column
+                  board={current()}
+                  phaseId={phase.id}
+                  dragging={dragging()}
+                  target={target()}
+                  onDragStart={setDragging}
+                  onDragEnd={endDrag}
+                  onTarget={setTarget}
+                  onDrop={drop}
+                  onOpenCard={(cardId) => setDialog({ kind: "card", cardId, phaseId: phase.id })}
+                  onAddCard={(phaseId) => setDialog({ kind: "card", cardId: null, phaseId })}
+                />
+              )}
+            </For>
+          </div>
+        )}
+      </Show>
+      <Show when={dialog()}>
+        {(state) => (
+          <>
+            <Show when={state().kind === "new-board"}>
+              <NewBoardDialog onClose={() => setDialog(null)} onCreate={createBoard} />
+            </Show>
+            <Show when={board()}>
+              {(current) => (
+                <>
+                  <Show when={state().kind === "settings"}>
+                    <SettingsDialog
+                      board={current()}
+                      agents={props.agents}
+                      apply={props.apply}
+                      onClose={() => setDialog(null)}
+                      onDeleteBoard={() => setDialog({ kind: "delete-board" })}
+                      onDeletePhase={(phaseId) => setDialog({ kind: "delete-phase", phaseId })}
+                    />
+                  </Show>
+                  <Show when={state().kind === "delete-board"}>
+                    <ConfirmDialog
+                      open
+                      title={t("kanban.board.deleteTitle", { name: current().name })}
+                      description={t("kanban.board.deleteBody", { count: current().cards.length })}
+                      confirmLabel={t("kanban.board.delete")}
+                      onCancel={() => setDialog(null)}
+                      onConfirm={async () => {
+                        await props.apply({ kind: "kanban-delete", kanbanId: current().id });
+                        setSelectedId(null);
+                        setDialog(null);
+                      }}
+                    />
+                  </Show>
+                  <Show when={dialogCard(state())}>
+                    {(card) => (
+                      <CardDialog
+                        board={current()}
+                        cardId={card().cardId}
+                        phaseId={card().phaseId}
+                        apply={props.apply}
+                        onClose={() => setDialog(null)}
+                      />
+                    )}
+                  </Show>
+                  <Show when={dialogPhase(state())}>
+                    {(phaseId) => (
+                      <DeletePhaseDialog
+                        board={current()}
+                        phaseId={phaseId()}
+                        apply={props.apply}
+                        onClose={() => setDialog({ kind: "settings" })}
+                      />
+                    )}
+                  </Show>
+                </>
+              )}
+            </Show>
+          </>
+        )}
+      </Show>
+    </div>
+  );
+}
+
+function dialogCard(state: DialogState): { cardId: string | null; phaseId: string } | undefined {
+  return state.kind === "card" ? { cardId: state.cardId, phaseId: state.phaseId } : undefined;
+}
+
+function dialogPhase(state: DialogState): string | undefined {
+  return state.kind === "delete-phase" ? state.phaseId : undefined;
+}

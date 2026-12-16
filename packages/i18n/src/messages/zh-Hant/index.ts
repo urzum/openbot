@@ -25,6 +25,7 @@ import { messages as extension } from "./extension";
 import { messages as files } from "./files";
 import { messages as importAgent } from "./import";
 import { messages as island } from "./island";
+import { messages as kanban } from "./kanban";
 import { messages as marketplace } from "./marketplace";
 import { messages as mcp } from "./mcp";
 import { messages as memory } from "./memory";
@@ -112,6 +113,7 @@ export const zhHant = {
   ...uiBlock,
   ...sitePage,
   ...crm,
+  ...kanban,
   ...dashboard,
   ...email,
   ...wrapped,

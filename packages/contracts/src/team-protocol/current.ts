@@ -184,6 +184,7 @@ import { INSTANCE_TRANSFER_CHUNKS_CAPABILITY } from "./instance-transfer-chunks-
 import { INSTANCE_TRANSFER_FULL_COPY_CAPABILITY } from "./instance-transfer-full-copy-v1";
 import { INSTANCE_TRANSFER_LARGE_CAPABILITY } from "./instance-transfer-large-v1";
 import { INSTANCE_TRANSFER_CAPABILITY } from "./instance-transfer-v1";
+import { KANBAN_CAPABILITY } from "./kanban-v1";
 import { LARGE_AGENT_LISTS_CAPABILITY } from "./large-agent-lists-v1";
 import { LIBRARY_FOLDERS_EVENTS_CAPABILITY } from "./library-folders-events-v1";
 import { LIBRARY_FOLDERS_CAPABILITY } from "./library-folders-v1";
@@ -1124,6 +1125,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [EMAIL_BCC_CAPABILITY, V10],
   [TEAM_TURN_STARTED_AT_CAPABILITY, V10],
   [WORKFLOWS_CONCURRENCY_CAPABILITY, V10],
+  [KANBAN_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

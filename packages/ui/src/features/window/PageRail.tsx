@@ -263,6 +263,7 @@ export type PageRailPage =
   | "library"
   | "providers"
   | "crm"
+  | "kanban"
   | "email"
   | "marketplace"
   | "credits"
@@ -277,6 +278,7 @@ export const PAGE_RAIL_PINNABLE_PAGES = [
   "library",
   "providers",
   "crm",
+  "kanban",
   "email",
 ] as const satisfies readonly PageRailPage[];
 export type PageRailPinnablePage = (typeof PAGE_RAIL_PINNABLE_PAGES)[number];
@@ -308,6 +310,7 @@ export interface PageRailProps {
   onProviders?: ((button: HTMLElement) => void) | undefined;
   onCrm?: ((button: HTMLElement) => void) | undefined;
   onCrmConnectors?: ((button: HTMLElement) => void) | undefined;
+  onKanban?: ((button: HTMLElement) => void) | undefined;
   onEmail?: ((button: HTMLElement) => void) | undefined;
   onEmailWindow?: (() => void) | undefined;
   onMarketplace?: (() => void) | undefined;
@@ -577,6 +580,10 @@ export function PageRail(props: PageRailProps) {
         open: onCrm,
         menu: onConnectors && [{ label: t("crm.connectors.title"), icon: Plug, open: onConnectors }],
       });
+    }
+    const onKanban = props.onKanban;
+    if (onKanban) {
+      list.push({ id: "kanban", label: t("app.rail.kanban"), open: onKanban });
     }
     const onEmail = props.onEmail;
     if (onEmail) {

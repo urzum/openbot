@@ -7,6 +7,8 @@ export const LayoutDashboard = /*#__PURE__*/ interfaceIcon("layout-dashboard", (
   <g class="icon-solid">{drawIcon(shapes.LayoutDashboard)}</g>
 ));
 
+export const Kanban = /*#__PURE__*/ interfaceIcon("kanban", () => <g>{drawIcon(shapes.Kanban)}</g>);
+
 export const Workflow = /*#__PURE__*/ interfaceIcon("workflow", () => <g>{drawIcon(shapes.Workflow)}</g>);
 
 export const MessageCircle = /*#__PURE__*/ interfaceIcon("message-circle", () => (

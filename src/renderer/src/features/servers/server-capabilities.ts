@@ -207,6 +207,7 @@ export function serverSupportsCapability(
       capability === "host-update-early-access-v1" ||
       capability === "dashboard-v1" ||
       capability === "dashboard-pages-v1" ||
+      capability === "urzum-kanban-v1" ||
       capability === "provider-accounts-events-v1") &&
     server?.kind === "remote"
   ) {

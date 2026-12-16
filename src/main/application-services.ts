@@ -149,6 +149,7 @@ import {
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
 import { TeamChatStore } from "../backend/team-chat-store";
+import { createKanban, type KanbanHandle } from "../backend/urzum/kanban";
 import { UserBrowsingLog } from "../backend/user-browsing-log";
 import { UserFilesBytes } from "../backend/user-files-bytes";
 import { setWindowsProcessTreeLauncher } from "../backend/windows-process-tree";
@@ -687,6 +688,7 @@ const MEDIA_APPROVAL_CREDITS_PREFERENCE_FILE = "openbot-media-approval-credits-v
 const GOOGLE_APPS_USAGE_PREFERENCE_FILE = "openbot-google-apps-usage-v1.json";
 const CREDIT_ASKS_MUTED_PREFERENCE_FILE = "openbot-credit-asks-muted-v1.json";
 const CRM_PREFERENCE_FILE = "openbot-crm-v1.json";
+const KANBAN_DATABASE_FILE = "urzum-crm.db";
 const CLAUDE_COMPACT_WINDOW_PREFERENCE_FILE = "openbot-claude-compact-window-v1.json";
 const CONTEXT_COMPACTION_SIZES_PREFERENCE_FILE = "openbot-context-compaction-sizes-v1.json";
 const PROVIDER_ENVIRONMENT_PREFERENCE_FILE = "openbot-provider-environment-v1.json";
@@ -776,6 +778,7 @@ const TEARDOWN_ORDER = {
   routineFlows: 103,
   workflows: 103.5,
   crm: 103.75,
+  kanban: 103.77,
   email: 103.8,
   dashboardRefresh: 103.9,
   customWidgetRefresh: 103.92,
@@ -843,6 +846,7 @@ export interface ApplicationServices {
   workflowFiles: WorkflowFileExporter;
   workflowGitHub: WorkflowGitHubDirectory;
   crm: CrmHandle;
+  kanban: KanbanHandle;
   email: EmailService;
   routineResults: RoutineResultsHandle;
   providerRuntimes: ProviderRuntimeManager;
@@ -3431,6 +3435,8 @@ export async function createApplicationServices({
     }),
   );
   crmHandle = crm;
+  const kanban = await Effect.runPromise(createKanban({ path: join(app.getPath("userData"), KANBAN_DATABASE_FILE) }));
+  teardown.push(TEARDOWN_ORDER.kanban, "the Kanban boards", () => Effect.runPromise(kanban.close()));
   teardown.push(TEARDOWN_ORDER.crm, "the CRM", () => {
     crmHandle = null;
     return Effect.runPromise(crm.close());
@@ -4417,6 +4423,7 @@ export async function createApplicationServices({
       files: workflowFiles,
     },
     crm,
+    kanban,
     email,
     hiddenAgents: service,
     routineRunPlaces: service.routineRecords,
@@ -5764,6 +5771,7 @@ export async function createApplicationServices({
     workflowFiles,
     workflowGitHub,
     crm,
+    kanban,
     email,
     routineResults: routineResultRuntime,
     providerRuntimes,

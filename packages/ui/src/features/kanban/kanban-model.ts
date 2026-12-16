@@ -1,0 +1,61 @@
+import type { KanbanTone } from "@openbot/contracts/ipc";
+import type { AppTextKey } from "@openbot/i18n";
+import type { VariantProps } from "class-variance-authority";
+import type { badgeVariants } from "../../badge";
+
+type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>["variant"]>;
+
+export const KANBAN_TONE_BADGE = {
+  gray: "secondary",
+  blue: "info-light",
+  green: "success-light",
+  yellow: "warning-light",
+  orange: "warning-outline",
+  red: "destructive-light",
+  purple: "primary-light",
+  pink: "primary-outline",
+} as const satisfies Record<KanbanTone, BadgeVariant>;
+
+export const KANBAN_TONE_TEXT = {
+  gray: "kanban.tone.gray",
+  blue: "kanban.tone.blue",
+  green: "kanban.tone.green",
+  yellow: "kanban.tone.yellow",
+  orange: "kanban.tone.orange",
+  red: "kanban.tone.red",
+  purple: "kanban.tone.purple",
+  pink: "kanban.tone.pink",
+} as const satisfies Record<KanbanTone, AppTextKey>;
+
+export const KANBAN_DEFAULT_PHASE_TEXT = [
+  "kanban.phase.default.lead",
+  "kanban.phase.default.contact",
+  "kanban.phase.default.proposal",
+  "kanban.phase.default.won",
+  "kanban.phase.default.lost",
+] as const satisfies readonly AppTextKey[];
+
+export interface KanbanAgent {
+  id: string;
+  name: string;
+}
+
+export function uniqueName(base: string, taken: readonly string[]): string {
+  const used = new Set(taken.map((name) => name.trim().toLowerCase()));
+  if (!used.has(base.toLowerCase())) return base;
+  for (let number = 2; ; number += 1) {
+    const candidate = `${base} ${number}`;
+    if (!used.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
+export function dropIndex(list: HTMLElement, clientY: number, skipCardId: string | null): number {
+  const items = [...list.querySelectorAll<HTMLElement>("[data-card-id]")].filter(
+    (item) => item.dataset.cardId !== skipCardId,
+  );
+  const before = items.findIndex((item) => {
+    const box = item.getBoundingClientRect();
+    return clientY < box.top + box.height / 2;
+  });
+  return before === -1 ? items.length : before;
+}

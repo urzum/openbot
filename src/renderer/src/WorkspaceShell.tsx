@@ -1,6 +1,7 @@
 import type { CentralAuthUser } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
+import { KANBAN_CAPABILITY } from "@openbot/contracts/team-protocol/kanban-v1";
 import {
   ConversationLoadNotice,
   ServerConnectionNotice,
@@ -177,6 +178,16 @@ export function WorkspaceShell(props: {
       const server = activeServer();
       if (usage.state.serverId === null || usage.state.view !== "library") return false;
       return !!server?.compatibility?.hostAppVersion && !serverHasStorage(server);
+    },
+    (unsupported) => {
+      if (unsupported) usage.closeUsage();
+    },
+  );
+  createEffect(
+    () => {
+      const server = activeServer();
+      if (usage.state.serverId === null || usage.state.view !== "kanban") return false;
+      return !!server?.compatibility?.hostAppVersion && !serverCanAdminister(server, KANBAN_CAPABILITY);
     },
     (unsupported) => {
       if (unsupported) usage.closeUsage();

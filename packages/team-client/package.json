@@ -60,6 +60,7 @@
     "./stored-files": "./src/stored-files.ts",
     "./workflow-decoding": "./src/workflow-decoding.ts",
     "./crm-decoding": "./src/crm-decoding.ts",
+    "./kanban-decoding": "./src/kanban-decoding.ts",
     "./email-decoding": "./src/email-decoding.ts"
   },
   "scripts": {

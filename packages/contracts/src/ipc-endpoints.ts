@@ -490,6 +490,7 @@ import type {
   InstanceTransferSummary,
   InstanceTransferUploadProgress,
 } from "./ipc-instance-transfer";
+import type { KanbanApplyResult, KanbanChange, KanbanSnapshot } from "./ipc-kanban";
 import type { LibraryFolderAction, LibraryFoldersSnapshot } from "./ipc-library-folders";
 import type { LinkAccountStatus } from "./ipc-link-account";
 import type { MachineAlertSettings, MachineMetrics } from "./ipc-machine-resources";
@@ -2058,6 +2059,10 @@ export const IPC_ENDPOINTS = {
     settings: scopedQuery<CrmSettings>()("crm:settings"),
     setSettings: scopedRequest<CrmSettings, CrmSettings>()("crm:set-settings"),
   },
+  kanban: {
+    snapshot: scopedQuery<KanbanSnapshot>()("kanban:snapshot"),
+    apply: scopedRequest<KanbanChange, KanbanApplyResult>()("kanban:apply"),
+  },
   email: {
     settings: scopedQuery<EmailSettings>()("email:settings"),
     setSettings: scopedRequest<EmailSettings, EmailSettings>()("email:set-settings"),
@@ -2489,6 +2494,7 @@ export const IPC_GROUP_PATHS = {
   routineFeed: "routineFeed",
   workflows: "workflows",
   crm: "crm",
+  kanban: "kanban",
   email: "email",
   routineResults: "routineResults",
   billing: "billing",

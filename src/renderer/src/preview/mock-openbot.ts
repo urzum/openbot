@@ -295,6 +295,7 @@ import { createMockHostTurnLimits } from "./mock-host-turn-limits";
 import { createMockHostUpdate, type MockHostUpdateOptions } from "./mock-host-update";
 import { createMockHostVoiceModel } from "./mock-host-voice-model";
 import { createMockHostedServers } from "./mock-hosted-servers";
+import { type MockKanbanSeed, mockKanban } from "./mock-kanban";
 import { createMockLicense } from "./mock-license";
 import { createMockLinkAccount } from "./mock-link-account";
 import { createMockMessaging } from "./mock-messaging";
@@ -348,6 +349,7 @@ export interface MockOpenBotOptions
   routineRuns?: Record<string, RoutineRun[]>;
   workflows?: MockWorkflowSeed[];
   crm?: MockCrmSeed;
+  kanban?: MockKanbanSeed;
   email?: MockEmailSeed;
   dashboard?: DashboardSnapshot;
   dashboardPages?: DashboardPageView[];
@@ -1901,6 +1903,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       return { ...workflows, ...workflowBuilder(workflows) };
     })(),
     crm: mockCrm(options.crm ?? {}, () => emitAgentEvent({ type: "crm-changed" })),
+    kanban: mockKanban(options.kanban ?? {}),
     email: mockEmail(options.email ?? mockEmailDemo(), (type) => emitAgentEvent({ type })),
     routineResults: mockRoutineResults(routines, options, (agentId) =>
       emitAgentEvent({ type: "routines-changed", agentId }),

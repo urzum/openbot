@@ -75,6 +75,7 @@ export const messages = {
   "app.rail.library": "Biblioteca",
   "app.rail.providers": "Provedores",
   "app.rail.crm": "CRM",
+  "app.rail.kanban": "Kanban",
   "app.rail.email": "E-mail",
   "app.rail.dashboard": "Painel",
   "app.rail.marketplace": "Loja",

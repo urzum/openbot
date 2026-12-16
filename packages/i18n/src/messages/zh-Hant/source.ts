@@ -11,6 +11,7 @@ import { messages as errorCrm } from "./error/crm";
 import { messages as errorEmail } from "./error/email";
 import { messages as errorHost } from "./error/host";
 import { messages as errorImport } from "./error/import";
+import { messages as errorKanban } from "./error/kanban";
 import { messages as errorKind } from "./error/kind";
 import { messages as errorMarketplace } from "./error/marketplace";
 import { messages as errorMcp } from "./error/mcp";
@@ -49,6 +50,7 @@ export const source = {
   ...errorVoice,
   ...errorWorkflow,
   ...errorCrm,
+  ...errorKanban,
   ...errorEmail,
   ...errorBackend,
   ...errorSkill,

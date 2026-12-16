@@ -631,6 +631,11 @@ export const LayoutDashboard: readonly IconShape[] = [
     { "data-icon-motion": "twinkle", d: "M14.5 2q.55 2.95 3.5 3.5-2.95.55-3.5 3.5-.55-2.95-3.5-3.5 2.95-.55 3.5-3.5Z" },
   ],
 ];
+export const Kanban: readonly IconShape[] = [
+  ["rect", { "data-icon-motion": "tile", x: "2.5", y: "2.5", width: "4.5", height: "15", rx: "1.5" }],
+  ["rect", { "data-icon-motion": "tile", x: "7.75", y: "2.5", width: "4.5", height: "9", rx: "1.5" }],
+  ["rect", { "data-icon-motion": "tile", x: "13", y: "2.5", width: "4.5", height: "12", rx: "1.5" }],
+];
 export const LayoutGrid: readonly IconShape[] = [
   ["rect", { "data-icon-motion": "tile", x: "2.5", y: "2.5", width: "6", height: "6", rx: "1.8" }],
   ["rect", { "data-icon-motion": "tile", x: "11.5", y: "2.5", width: "6", height: "6", rx: "1.8" }],

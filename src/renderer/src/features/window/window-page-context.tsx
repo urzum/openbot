@@ -18,6 +18,7 @@ export type WindowPage =
   | "usage"
   | "library"
   | "crm"
+  | "kanban"
   | "email"
   | "dashboard"
   | "marketplace"
@@ -250,6 +251,11 @@ const context = createSimpleContext({
         leavePricing();
         const serverId = activeServerId();
         if (serverId) usage.openCrm(serverId, source, connectors);
+      },
+      openKanban(source: HTMLElement | null) {
+        leavePricing();
+        const serverId = activeServerId();
+        if (serverId) usage.openKanban(serverId, source);
       },
       openEmail(source: HTMLElement | null) {
         leavePricing();
