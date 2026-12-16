@@ -1,0 +1,39 @@
+name: Urzum Mac app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: Build the unsigned Mac app of the fork
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - name: Check out the fork
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: ./.github/actions/setup-bun
+
+      - name: Install native runtimes
+        run: |
+          bun run install:codex-runtime
+          bun run install:claude-runtime
+          bun run install:grok-runtime
+
+      - name: Build the app
+        run: bun run dist:mac
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: OpenBot-urzum-mac
+          path: |
+            dist/*.dmg
+            dist/*.zip
+          if-no-files-found: error
