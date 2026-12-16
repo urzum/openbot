@@ -9,7 +9,7 @@ permissions:
 jobs:
   mac:
     name: Build the unsigned Mac app of the fork
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - name: Check out the fork
