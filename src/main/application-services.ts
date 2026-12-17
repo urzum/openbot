@@ -1865,6 +1865,7 @@ export async function createApplicationServices({
   let agentBrowserProfiles: BrowserProfileService | null = null;
   let browserMemberName: (memberId: string) => string | null = () => null;
   let crmHandle: CrmHandle | null = null;
+  let kanbanHandle: KanbanHandle | null = null;
   let emailHandle: EmailService | null = null;
   const agentThreads = new AgentThreadStore(store.database);
   const agentMemoryOn = (agentId: string) => {
@@ -2935,6 +2936,7 @@ export async function createApplicationServices({
     clientBrowser,
     clientComputer,
     crm: () => crmHandle,
+    kanban: () => kanbanHandle,
     email: () => emailHandle,
     crmAgentVisibleToMembers: (agentId) => host.agentVisibleToMembers(agentId),
     personCanAdminister: (personId) => host.personCanAdminister(personId),
@@ -3436,7 +3438,11 @@ export async function createApplicationServices({
   );
   crmHandle = crm;
   const kanban = await Effect.runPromise(createKanban({ path: join(app.getPath("userData"), KANBAN_DATABASE_FILE) }));
-  teardown.push(TEARDOWN_ORDER.kanban, "the Kanban boards", () => Effect.runPromise(kanban.close()));
+  kanbanHandle = kanban;
+  teardown.push(TEARDOWN_ORDER.kanban, "the Kanban boards", () => {
+    kanbanHandle = null;
+    return Effect.runPromise(kanban.close());
+  });
   teardown.push(TEARDOWN_ORDER.crm, "the CRM", () => {
     crmHandle = null;
     return Effect.runPromise(crm.close());

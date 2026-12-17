@@ -177,6 +177,7 @@ import {
 } from "../protocol";
 import { handleRoutineFlowTool, type RoutineFlowTools } from "../routine-flows/routine-flow-tools";
 import type { StoredStateFailure } from "../stored-state-effects";
+import type { KanbanHandle } from "../urzum/kanban";
 import { type VaultItems, vaultClosedText } from "../vault-items";
 import type { WorkflowMemberAccess } from "../workflows/workflow-access";
 import { WORKFLOW_ANSWER_TOOL } from "../workflows/workflow-answers";
@@ -269,6 +270,7 @@ import { HistoryTools, historyCursorThread, isHistoryBrowse, MAIN_CHAT_TASK_ID }
 import type { HostedSiteCoordinator } from "./hosted-site-coordinator";
 import { isHostedSiteMutationTool } from "./hosted-site-events";
 import { type ImageFitter, READ_IMAGE_MAX_FILE_BYTES, readImageToolSchema } from "./image-reader";
+import { handleKanbanTool, KANBAN_TOOL_NAMES } from "./kanban-tool";
 import {
   type AgentLibraryFolders,
   libraryFileAgents,
@@ -648,6 +650,7 @@ export interface OpenBotToolRouterOptions {
   browserProfiles?: (() => AgentBrowserProfiles | null) | undefined;
   agentFolders?: (() => AgentFolderGrants | null) | undefined;
   crm?: (() => CrmHandle | null) | undefined;
+  kanban?: (() => KanbanHandle | null) | undefined;
   crmAgentVisibleToMembers?: ((agentId: string) => boolean) | undefined;
   email?: (() => AgentEmail | null) | undefined;
   personCanAdminister?: ((personId: string) => boolean) | undefined;
@@ -779,6 +782,7 @@ export class OpenBotToolRouter {
   readonly #browserProfiles: () => AgentBrowserProfiles | null;
   readonly #agentFolders: () => AgentFolderGrants | null;
   readonly #crm: () => CrmHandle | null;
+  readonly #kanban: () => KanbanHandle | null;
   readonly #crmAgentVisibleToMembers: (agentId: string) => boolean;
   readonly #email: AgentEmailTools;
   readonly #personCanAdminister: (personId: string) => boolean;
@@ -859,6 +863,7 @@ export class OpenBotToolRouter {
     this.#browserProfiles = options.browserProfiles ?? (() => null);
     this.#agentFolders = options.agentFolders ?? (() => null);
     this.#crm = options.crm ?? (() => null);
+    this.#kanban = options.kanban ?? (() => null);
     this.#crmAgentVisibleToMembers = options.crmAgentVisibleToMembers ?? (() => true);
     this.#email = new AgentEmailTools(options.email ?? (() => null));
     this.#personCanAdminister = options.personCanAdminister ?? (() => true);
@@ -1330,7 +1335,8 @@ export class OpenBotToolRouter {
               tool === "create_server_install_command";
             const correctable = (cause: unknown) =>
               correctableTool ||
-              ((WORKFLOW_TOOL_NAMES.has(tool) || CRM_TOOL_NAMES.has(tool)) && cause instanceof z.ZodError);
+              ((WORKFLOW_TOOL_NAMES.has(tool) || CRM_TOOL_NAMES.has(tool) || KANBAN_TOOL_NAMES.has(tool)) &&
+                cause instanceof z.ZodError);
             const response = this.#handleOpenBotTool(client, toolRequest, toolRequest.params).pipe(
               Effect.catch((failure) =>
                 correctable(failure.cause) ? correctableFailure(failure.cause) : Effect.fail(failure),
@@ -3113,6 +3119,30 @@ export class OpenBotToolRouter {
         (text) => this.#hooks.redactMcp(text),
       );
       if (crmResult) return crmResult;
+    }
+
+    if (KANBAN_TOOL_NAMES.has(params.tool)) {
+      if (this.#fromRemoteMember(senderAgentId, params.turnId))
+        return openBotToolFailure("A team member's message cannot use the Kanban. Ask the member to use the CRM page.");
+      if (this.#crmAgentVisibleToMembers(senderAgentId))
+        return openBotToolFailure(
+          "Team members can see this agent, so it cannot use the Kanban. Ask an owner or admin to set this agent to No access for Everyone and for each role, in the server's Roles settings.",
+        );
+      if (
+        this.#messaging.store.linkForThread(executionThreadId) ||
+        this.#channels.store.channelForThread(executionThreadId)
+      )
+        return openBotToolFailure(
+          "The Kanban does not work in an external chat or a channel. Use it in your own OpenBot chat.",
+        );
+      const kanbanResult = yield* handleKanbanTool(
+        params.tool,
+        params.arguments,
+        this.#kanban(),
+        senderAgentId,
+        (text) => this.#hooks.redactMcp(text),
+      );
+      if (kanbanResult) return kanbanResult;
     }
 
     if (EMAIL_TOOL_NAMES.has(params.tool)) {

@@ -488,6 +488,7 @@ import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
 import type { SidebarLayoutStore } from "./sidebar-layout-store";
 import { shortenDiagnostic } from "./stderr-diagnostics";
 import { extractJsonObject } from "./structured-output";
+import type { KanbanHandle } from "./urzum/kanban";
 import type { UserBrowsingLog } from "./user-browsing-log";
 import type { VaultItems } from "./vault-items";
 import { type CreditMediaGateway, CreditMediaWorkflows } from "./workflows/credit-media";
@@ -603,6 +604,7 @@ export interface AgentServiceOptions {
   clientBrowser?: ClientBrowser | null;
   clientComputer?: ClientComputer | null;
   crm?: (() => CrmHandle | null) | undefined;
+  kanban?: (() => KanbanHandle | null) | undefined;
   crmAgentVisibleToMembers?: ((agentId: string) => boolean) | undefined;
   email?: (() => AgentEmail | null) | undefined;
   personCanAdminister?: ((personId: string) => boolean) | undefined;
@@ -2617,6 +2619,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.clientComputer === undefined ? {} : { clientComputer: options.clientComputer }),
       fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
       ...(options.crm === undefined ? {} : { crm: options.crm }),
+      ...(options.kanban === undefined ? {} : { kanban: options.kanban }),
       ...(options.email === undefined ? {} : { email: options.email }),
       ...(options.crmAgentVisibleToMembers === undefined
         ? {}

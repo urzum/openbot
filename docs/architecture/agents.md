@@ -616,6 +616,11 @@ does not move the switch.
   writes one activity row for each customer that it changes, and calls `changed()` once. A customer
   update names the `revision` that it read; a stale one gets `{ ok: false, conflict: "revision" }`
   and writes nothing.
+- Agents use six Kanban `openbot` tools (`agent/kanban-tool.ts`, fork): `kanban_find`, `kanban_card`,
+  `kanban_card_create`, `kanban_card_update`, `kanban_card_move` and `kanban_step_done`. They read
+  `urzum-crm.db` through the Kanban handle and follow the CRM gates (no remote member, no external
+  chat or channel, no agent that members can see). Only the agent set for a board changes it. They
+  never delete a card. `scripts/kanban-tool-e2e.ts` covers them.
 - Agents use four `openbot` tools (`agent/crm-tool.ts`): `crm_find`, `crm_customer`,
   `crm_payments` and `crm_propose`. They are not in the visible set. Only agents that an owner or
   admin let in (`crm_agent_access`) get answers. A turn from a remote member is refused, and so is a
