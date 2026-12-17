@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { isKanbanSnapshot, type KanbanChange } from "@openbot/contracts/ipc";
+import { isKanbanChange, isKanbanSnapshot, type KanbanChange } from "@openbot/contracts/ipc";
 import { KANBAN_CODECS, KANBAN_ROUTES } from "@openbot/contracts/team-protocol/kanban-v1";
 import { Effect } from "effect";
 import { createKanban } from "../src/backend/urzum/kanban";
@@ -14,7 +14,10 @@ async function main(): Promise<void> {
   const path = join(dir, "urzum-crm.db");
   const open = () => Effect.runPromise(createKanban({ path }));
   const kanban = await open();
-  const apply = (change: KanbanChange) => Effect.runPromise(kanban.apply(change));
+  const apply = (change: KanbanChange) => {
+    assert.ok(isKanbanChange(change), `guard refused ${change.kind}`);
+    return Effect.runPromise(kanban.apply(change));
+  };
   const snapshot = () => Effect.runPromise(kanban.snapshot());
   const refused = async (change: KanbanChange) => {
     await assert.rejects(apply(change));

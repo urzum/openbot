@@ -169,6 +169,7 @@ function isPosition(value: unknown): value is number {
 
 const CARD_EDIT_KEYS = [
   "number",
+  "currency",
   "customerId",
   "customerName",
   "valueMinor",
