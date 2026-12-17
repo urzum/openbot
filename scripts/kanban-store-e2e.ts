@@ -26,6 +26,17 @@ async function main(): Promise<void> {
   const created = await apply({ kind: "kanban-create", name: "Produto A", phases: ["Novo", "Contato", "Fechado"] });
   assert.ok(created.id);
   const other = await apply({ kind: "kanban-create", name: "Produto B", phases: ["Lead"] });
+  assert.ok(other.id);
+  await apply({ kind: "kanban-move", kanbanId: other.id, index: 0 });
+  assert.deepEqual(
+    (await snapshot()).kanbans.map((item) => item.name),
+    ["Produto B", "Produto A"],
+  );
+  await apply({ kind: "kanban-move", kanbanId: other.id, index: 1 });
+  assert.deepEqual(
+    (await snapshot()).kanbans.map((item) => item.name),
+    ["Produto A", "Produto B"],
+  );
   let board = (await snapshot()).kanbans[0];
   assert.ok(board);
   assert.deepEqual(

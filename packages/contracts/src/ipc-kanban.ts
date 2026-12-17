@@ -126,6 +126,7 @@ export type KanbanChange =
       agentId?: string | null;
       currency?: string;
     }
+  | { kind: "kanban-move"; kanbanId: string; index: number }
   | { kind: "kanban-delete"; kanbanId: string }
   | { kind: "phase-create"; kanbanId: string; name: string; tone?: KanbanTone }
   | { kind: "phase-update"; phaseId: string; name?: string; tone?: KanbanTone }
@@ -280,6 +281,8 @@ export function isKanbanChange(value: unknown): value is KanbanChange {
         isOptional(value.description, isDescription) &&
         isOptional(value.agentId, (agentId) => agentId === null || isIdentifier(agentId))
       );
+    case "kanban-move":
+      return hasOnly(value, ["kind", "kanbanId", "index"]) && isIdentifier(value.kanbanId) && isPosition(value.index);
     case "kanban-delete":
       return hasOnly(value, ["kind", "kanbanId"]) && isIdentifier(value.kanbanId);
     case "phase-create":

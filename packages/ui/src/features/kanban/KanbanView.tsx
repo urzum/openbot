@@ -244,6 +244,7 @@ function NewBoardDialog(props: {
 
 function SettingsDialog(props: {
   board: Kanban;
+  boards: readonly Kanban[];
   agents: readonly KanbanAgent[];
   apply: KanbanViewProps["apply"];
   onClose: () => void;
@@ -254,6 +255,8 @@ function SettingsDialog(props: {
   const board = () => props.board;
   const send = (change: KanbanChange) => void props.apply(change);
   const original: Kanban = structuredClone(props.board);
+  const originalIndex = props.boards.findIndex((item) => item.id === props.board.id);
+  const index = () => props.boards.findIndex((item) => item.id === props.board.id);
   const [reverting, setReverting] = createSignal(false);
   const revert = async () => {
     setReverting(true);
@@ -262,7 +265,8 @@ function SettingsDialog(props: {
     if (
       current.name !== original.name ||
       current.description !== original.description ||
-      current.agentId !== original.agentId
+      current.agentId !== original.agentId ||
+      current.currency !== original.currency
     )
       changes.push({
         kind: "kanban-update",
@@ -270,7 +274,9 @@ function SettingsDialog(props: {
         name: original.name,
         description: original.description,
         agentId: original.agentId,
+        currency: original.currency,
       });
+    if (index() !== originalIndex) changes.push({ kind: "kanban-move", kanbanId: original.id, index: originalIndex });
     const keptPhases = new Set(original.phases.map((phase) => phase.id));
     for (const phase of current.phases)
       if (!keptPhases.has(phase.id)) changes.push({ kind: "phase-delete", phaseId: phase.id });
@@ -304,6 +310,27 @@ function SettingsDialog(props: {
             }}
           />
         </Field>
+        <div class="kanban-row">
+          <IconButton
+            label={t("kanban.board.moveLeft", { name: board().name })}
+            variant="ghost"
+            disabled={index() <= 0}
+            onClick={() => send({ kind: "kanban-move", kanbanId: board().id, index: index() - 1 })}
+          >
+            <ChevronLeft />
+          </IconButton>
+          <IconButton
+            label={t("kanban.board.moveRight", { name: board().name })}
+            variant="ghost"
+            disabled={index() >= props.boards.length - 1}
+            onClick={() => send({ kind: "kanban-move", kanbanId: board().id, index: index() + 1 })}
+          >
+            <ChevronRight />
+          </IconButton>
+          <span class="kanban-muted">
+            {t("kanban.board.position", { number: index() + 1, total: props.boards.length })}
+          </span>
+        </div>
         <Field label={t("kanban.board.description")}>
           <Textarea
             rows={2}
@@ -1468,6 +1495,7 @@ export function KanbanView(props: KanbanViewProps) {
                   <Show when={state().kind === "settings"}>
                     <SettingsDialog
                       board={current()}
+                      boards={boards()}
                       agents={props.agents}
                       apply={props.apply}
                       onClose={() => setDialog(null)}

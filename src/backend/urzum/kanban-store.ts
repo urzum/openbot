@@ -429,6 +429,18 @@ export class KanbanStore {
           this.#exec("UPDATE kanban_boards SET currency = ? WHERE id = ?", change.currency, change.kanbanId);
         return { id: change.kanbanId };
       }
+      case "kanban-move": {
+        this.#board(change.kanbanId);
+        const others = this.#all(
+          "SELECT id FROM kanban_boards WHERE id != ? ORDER BY position, rowid",
+          change.kanbanId,
+        ).map((row) => text(row, "id"));
+        others.splice(Math.min(change.index, others.length), 0, change.kanbanId);
+        others.forEach((itemId, position) => {
+          this.#exec("UPDATE kanban_boards SET position = ? WHERE id = ?", position, itemId);
+        });
+        return { id: change.kanbanId };
+      }
       case "kanban-delete": {
         this.#board(change.kanbanId);
         this.#exec("DELETE FROM kanban_cards WHERE board_id = ?", change.kanbanId);

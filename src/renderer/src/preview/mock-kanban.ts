@@ -48,6 +48,11 @@ export function mockKanban(seed: MockKanbanSeed): OpenBotDesktopApi["kanban"] {
         }
         return board.id;
       }
+      case "kanban-move": {
+        const board = findBoard((item) => item.id === change.kanbanId);
+        kanbans = move(kanbans, board, change.index);
+        return board.id;
+      }
       case "kanban-delete":
         kanbans = kanbans.filter((item) => item.id !== change.kanbanId);
         return null;

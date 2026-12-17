@@ -57,6 +57,7 @@ const change = variant({
     { kind: oneOf("kanban-update"), kanbanId: identifier },
     { name, description, agentId: nullable(identifier), currency },
   ),
+  "kanban-move": fields({ kind: oneOf("kanban-move"), kanbanId: identifier, index: count }),
   "kanban-delete": fields({ kind: oneOf("kanban-delete"), kanbanId: identifier }),
   "phase-create": fields({ kind: oneOf("phase-create"), kanbanId: identifier, name }, { tone }),
   "phase-update": fields({ kind: oneOf("phase-update"), phaseId: identifier }, { name, tone }),
