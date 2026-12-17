@@ -173,6 +173,11 @@ export class KanbanStore {
     );
     for (const [column, definition] of CARD_COLUMNS)
       if (!present.has(column)) this.#db.exec(`ALTER TABLE kanban_cards ADD COLUMN ${column} ${definition}`);
+    const boardColumns = new Set(
+      databaseRows(this.#db.prepare("PRAGMA table_info(kanban_boards)").all()).map((row) => text(row, "name")),
+    );
+    if (!boardColumns.has("currency"))
+      this.#db.exec("ALTER TABLE kanban_boards ADD COLUMN currency TEXT NOT NULL DEFAULT 'BRL'");
   }
 
   close(): void {
@@ -193,6 +198,7 @@ export class KanbanStore {
     }
     const kanbans: Kanban[] = rows("SELECT * FROM kanban_boards ORDER BY position").map((board) => {
       const boardId = text(board, "id");
+      const boardCurrency = text(board, "currency") || "BRL";
       const phaseList: KanbanPhase[] = phases
         .filter((row) => text(row, "board_id") === boardId)
         .map((row) => ({ id: text(row, "id"), name: text(row, "name"), tone: tone(row) }));
@@ -208,7 +214,7 @@ export class KanbanStore {
           notes: text(row, "notes"),
           tagIds: tagIdsByCard.get(text(row, "id")) ?? [],
           number: text(row, "number"),
-          currency: text(row, "currency") || "BRL",
+          currency: boardCurrency,
           customerId: nullableText(row, "customer_id"),
           customerName: text(row, "customer_name"),
           valueMinor: typeof row.value_minor === "number" ? row.value_minor : null,
@@ -221,6 +227,7 @@ export class KanbanStore {
         }));
       const agentId = board.agent_id;
       return {
+        currency: boardCurrency,
         id: boardId,
         name: text(board, "name"),
         description: text(board, "description"),
@@ -393,10 +400,11 @@ export class KanbanStore {
         const id = randomUUID();
         const position = this.#count("SELECT COALESCE(MAX(position) + 1, 0) FROM kanban_boards");
         this.#exec(
-          "INSERT INTO kanban_boards (id, name, description, agent_id, position, created_at) VALUES (?, ?, ?, NULL, ?, ?)",
+          "INSERT INTO kanban_boards (id, name, description, agent_id, currency, position, created_at) VALUES (?, ?, ?, NULL, ?, ?, ?)",
           id,
           change.name.trim(),
           change.description ?? "",
+          change.currency ?? "BRL",
           position,
           this.#stamp(),
         );
@@ -417,6 +425,8 @@ export class KanbanStore {
           this.#exec("UPDATE kanban_boards SET description = ? WHERE id = ?", change.description, change.kanbanId);
         if (change.agentId !== undefined)
           this.#exec("UPDATE kanban_boards SET agent_id = ? WHERE id = ?", change.agentId, change.kanbanId);
+        if (change.currency !== undefined)
+          this.#exec("UPDATE kanban_boards SET currency = ? WHERE id = ?", change.currency, change.kanbanId);
         return { id: change.kanbanId };
       }
       case "kanban-delete": {

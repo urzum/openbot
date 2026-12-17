@@ -203,12 +203,6 @@
   flex: none;
 }
 
-.kanban-tag-picker {
-  display: flex;
-  flex-direction: column;
-  gap: var(--openbot-space-2);
-}
-
 .kanban-dialog-actions {
   display: flex;
   align-items: center;
@@ -293,23 +287,6 @@
   font-size: var(--openbot-text-sm);
 }
 
-.kanban-value {
-  display: flex;
-  gap: var(--openbot-space-2);
-}
-
-.kanban-value .ui-native-select {
-  width: 5.5rem;
-  flex: none;
-}
-
-.kanban-tag-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--openbot-space-1);
-}
-
 .kanban-contact-form {
   display: flex;
   flex-direction: column;
@@ -336,8 +313,8 @@
   font-weight: var(--openbot-weight-semibold);
 }
 
-.kanban-step .ui-native-select {
-  width: 9rem;
+.kanban-step .ui-select {
+  width: 11rem;
   flex: none;
 }
 

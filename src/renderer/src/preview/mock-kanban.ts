@@ -29,6 +29,7 @@ export function mockKanban(seed: MockKanbanSeed): OpenBotDesktopApi["kanban"] {
           name: change.name,
           description: change.description ?? "",
           agentId: null,
+          currency: change.currency ?? "BRL",
           phases: change.phases.map((name) => ({ id: nextId("phase"), name, tone: "gray" })),
           tags: [],
           cards: [],
@@ -41,6 +42,10 @@ export function mockKanban(seed: MockKanbanSeed): OpenBotDesktopApi["kanban"] {
         if (change.name !== undefined) board.name = change.name;
         if (change.description !== undefined) board.description = change.description;
         if (change.agentId !== undefined) board.agentId = change.agentId;
+        if (change.currency !== undefined) {
+          board.currency = change.currency;
+          for (const card of board.cards) card.currency = change.currency;
+        }
         return board.id;
       }
       case "kanban-delete":
@@ -101,7 +106,7 @@ export function mockKanban(seed: MockKanbanSeed): OpenBotDesktopApi["kanban"] {
           notes: change.notes ?? "",
           tagIds: change.tagIds ?? [],
           number: change.number ?? "",
-          currency: change.currency ?? "BRL",
+          currency: "BRL",
           customerId: change.customerId ?? null,
           customerName: change.customerName ?? "",
           valueMinor: change.valueMinor ?? null,
@@ -126,7 +131,6 @@ export function mockKanban(seed: MockKanbanSeed): OpenBotDesktopApi["kanban"] {
         if (card && change.notes !== undefined) card.notes = change.notes;
         if (card && change.tagIds !== undefined) card.tagIds = change.tagIds;
         if (card && change.number !== undefined) card.number = change.number;
-        if (card && change.currency !== undefined) card.currency = change.currency;
         if (card && change.customerId !== undefined) card.customerId = change.customerId;
         if (card && change.customerName !== undefined) card.customerName = change.customerName;
         if (card && change.valueMinor !== undefined) card.valueMinor = change.valueMinor;

@@ -13,6 +13,8 @@ import type { AppTextKey } from "@openbot/i18n";
 import {
   Badge,
   Button,
+  buttonVariants,
+  Check,
   Checkbox,
   ChevronLeft,
   ChevronRight,
@@ -25,14 +27,18 @@ import {
   NativeSelect,
   Pencil,
   Plus,
+  Popover,
+  SearchSelect,
   Settings,
   Textarea,
   Trash2,
+  UserRound,
   X,
 } from "@openbot/ui";
+import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createContext, createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
 import {
   cnpjDigits,
   dropIndex,
@@ -103,7 +109,63 @@ function ToneSelect(props: { value: KanbanTone; label: string; onChange: (tone: 
   );
 }
 
+const KanbanPopupLayer = createContext<() => HTMLElement | undefined>(() => undefined);
+
+function AgentChip(props: { agent: KanbanAgent | undefined; label: string }) {
+  return (
+    <span class="crm-owner">
+      <Show
+        when={props.agent}
+        keyed
+        fallback={
+          <span class="crm-owner-none" aria-hidden="true">
+            <UserRound />
+          </span>
+        }
+      >
+        {(agent) => <AgentAvatar agent={agent} class="crm-avatar-sm" motion="hover" />}
+      </Show>
+      <span>{props.label}</span>
+    </span>
+  );
+}
+
+const NO_AGENT = "none";
+
+function AgentSelect(props: {
+  agents: readonly KanbanAgent[];
+  value: string;
+  noneLabel: string;
+  label: string;
+  onChange: (id: string) => void;
+}) {
+  const mount = useContext(KanbanPopupLayer);
+  const options = createMemo(() => [NO_AGENT, ...props.agents.map((agent) => agent.id)]);
+  const agentOf = (option: string) => props.agents.find((agent) => agent.id === option);
+  const nameOf = (option: string) => (option === NO_AGENT ? props.noneLabel : (agentOf(option)?.name ?? option));
+  const idOf = (option: string) => (option === NO_AGENT ? "" : option);
+  return (
+    <SearchSelect<string>
+      mount={mount()}
+      options={options()}
+      value={props.value === "" ? NO_AGENT : props.value}
+      onChange={(option) => {
+        const id = idOf(option);
+        if (id !== props.value) props.onChange(id);
+      }}
+      label={nameOf}
+      itemContent={(option) => <AgentChip agent={agentOf(option)} label={nameOf(option)} />}
+      size="sm"
+      class="crm-select"
+      aria-label={props.label}
+    >
+      <AgentChip agent={agentOf(props.value)} label={nameOf(props.value === "" ? NO_AGENT : props.value)} />
+    </SearchSelect>
+  );
+}
+
 function DialogFrame(props: { title: string; wide?: boolean; onClose: () => void; children: JSX.Element }) {
+  let body: HTMLDivElement | undefined;
   return (
     <Dialog.Root open onOpenChange={(open: boolean) => !open && props.onClose()}>
       <Dialog.Portal>
@@ -114,9 +176,9 @@ function DialogFrame(props: { title: string; wide?: boolean; onClose: () => void
               props.wide ? "ui-confirm-dialog kanban-dialog kanban-dialog-wide" : "ui-confirm-dialog kanban-dialog"
             }
           >
-            <div class="kanban-dialog-body">
+            <div class="kanban-dialog-body" ref={body}>
               <Dialog.Title class="kanban-dialog-title">{props.title}</Dialog.Title>
-              {props.children}
+              <KanbanPopupLayer value={() => body}>{props.children}</KanbanPopupLayer>
             </div>
           </Dialog.Content>
         </Dialog.Overlay>
@@ -256,15 +318,26 @@ function SettingsDialog(props: {
           />
         </Field>
         <Field label={t("kanban.board.agent")}>
-          <NativeSelect
+          <AgentSelect
+            agents={props.agents}
             value={board().agentId ?? ""}
-            onChange={(event) => {
-              const next = event.currentTarget.value === "" ? null : event.currentTarget.value;
+            noneLabel={t("kanban.board.agentNone")}
+            label={t("kanban.board.agent")}
+            onChange={(id) => {
+              const next = id === "" ? null : id;
               if (next !== board().agentId) send({ kind: "kanban-update", kanbanId: board().id, agentId: next });
             }}
+          />
+        </Field>
+        <Field label={t("kanban.board.currency")}>
+          <NativeSelect
+            value={board().currency}
+            onChange={(event) => {
+              if (event.currentTarget.value !== board().currency)
+                send({ kind: "kanban-update", kanbanId: board().id, currency: event.currentTarget.value });
+            }}
           >
-            <option value="">{t("kanban.board.agentNone")}</option>
-            <For each={props.agents}>{(agent) => <option value={agent.id}>{agent.name}</option>}</For>
+            <For each={KANBAN_CURRENCIES}>{(code) => <option value={code}>{code}</option>}</For>
           </NativeSelect>
         </Field>
         <section class="kanban-section">
@@ -479,13 +552,13 @@ function CustomerFields(props: {
         <Input value={props.draft.address} maxlength={500} onValueChange={(address) => props.onChange({ address })} />
       </Field>
       <Field label={t("kanban.card.owner")}>
-        <NativeSelect
+        <AgentSelect
+          agents={props.agents}
           value={props.draft.ownerAgentId}
-          onChange={(event) => props.onChange({ ownerAgentId: event.currentTarget.value })}
-        >
-          <option value="">{t("kanban.card.ownerNone")}</option>
-          <For each={props.agents}>{(agent) => <option value={agent.id}>{agent.name}</option>}</For>
-        </NativeSelect>
+          noneLabel={t("kanban.card.ownerNone")}
+          label={t("kanban.card.owner")}
+          onChange={(ownerAgentId) => props.onChange({ ownerAgentId })}
+        />
       </Field>
     </div>
   );
@@ -551,72 +624,99 @@ function TagPicker(props: {
   onCreate: ((label: string) => Promise<string | null>) | undefined;
 }) {
   const { t } = useText();
-  const [text, setText] = createSignal("");
-  const chosen = () => props.selected.map((id) => props.tags.find((tag) => tag.id === id) ?? { id, label: id });
-  const query = () => text().trim().toLowerCase();
-  const available = () =>
-    props.tags.filter((tag) => !props.selected.includes(tag.id) && tag.label.toLowerCase().includes(query()));
-  const exact = () => props.tags.some((tag) => tag.label.toLowerCase() === query());
-  const add = (id: string) => {
-    props.onChange([...props.selected.filter((item) => item !== id), id]);
-    setText("");
-  };
+  const mount = useContext(KanbanPopupLayer);
+  const [query, setQuery] = createSignal("");
+  const labelOf = (id: string) => props.tags.find((tag) => tag.id === id)?.label ?? id;
+  const needle = () => query().trim().toLowerCase();
+  const found = () => props.tags.filter((tag) => needle() === "" || tag.label.toLowerCase().includes(needle()));
+  const exact = () => props.tags.find((tag) => tag.label.toLowerCase() === needle());
+  const toggle = (id: string) =>
+    props.onChange(
+      props.selected.includes(id) ? props.selected.filter((item) => item !== id) : [...props.selected, id],
+    );
   const create = async () => {
-    const label = text().trim();
+    const label = query().trim();
     if (label === "" || props.onCreate === undefined) return;
-    const existing = props.tags.find((tag) => tag.label.toLowerCase() === label.toLowerCase());
-    const id = existing?.id ?? (await props.onCreate(label));
-    if (id !== null) add(id);
+    setQuery("");
+    const id = await props.onCreate(label);
+    if (id !== null && !props.selected.includes(id)) props.onChange([...props.selected, id]);
   };
   return (
-    <div class="kanban-tag-picker">
-      <span class="kanban-section-title">{t("kanban.card.tags")}</span>
-      <div class="kanban-tag-chips">
-        <For each={chosen()}>
-          {(tag) => (
-            <Badge variant="secondary">
-              {tag.label}
-              <IconButton
-                label={t("kanban.card.tagRemove", { name: tag.label })}
-                variant="ghost"
-                onClick={() => props.onChange(props.selected.filter((id) => id !== tag.id))}
-              >
-                <X />
-              </IconButton>
-            </Badge>
-          )}
-        </For>
-      </div>
-      <Input
-        size="sm"
-        aria-label={t("kanban.card.tagSearch")}
-        placeholder={t("kanban.card.tagSearch")}
-        value={text()}
-        maxlength={KANBAN_LIMITS.name}
-        onValueChange={setText}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter") return;
-          event.preventDefault();
-          if (query() !== "") void create();
-        }}
-      />
-      <div class="kanban-tag-chips">
-        <For each={available()}>
-          {(tag) => (
-            <Button type="button" size="sm" variant="outline" onClick={() => add(tag.id)}>
-              <Plus />
-              {tag.label}
-            </Button>
-          )}
-        </For>
-        <Show when={query() !== "" && !exact() && props.onCreate !== undefined}>
-          <Button type="button" size="sm" variant="outline" onClick={() => void create()}>
-            <Plus />
-            {t("kanban.card.tagCreate", { name: text().trim() })}
-          </Button>
-        </Show>
-      </div>
-    </div>
+    <ul class="crm-tag-row" aria-label={t("crm.tags.label")}>
+      <For each={props.selected}>
+        {(id) => (
+          <li class="crm-tag-chip">
+            {labelOf(id)}
+            <IconButton
+              variant="ghost"
+              size="icon-xs"
+              label={t("crm.tags.remove", { tag: labelOf(id) })}
+              onClick={() => props.onChange(props.selected.filter((item) => item !== id))}
+            >
+              <X aria-hidden="true" />
+            </IconButton>
+          </li>
+        )}
+      </For>
+      <li>
+        <Popover.Root
+          placement="bottom-start"
+          gutter={4}
+          onOpenChange={(open: boolean) => {
+            if (!open) setQuery("");
+          }}
+        >
+          <Popover.Trigger class={buttonVariants({ variant: "ghost", size: "xs" })}>
+            <Plus aria-hidden="true" />
+            {t("crm.tags.add")}
+          </Popover.Trigger>
+          <Popover.Portal mount={mount()}>
+            <Popover.Content class="ui-popover-menu-surface crm-menu">
+              <Input
+                size="sm"
+                aria-label={t("crm.tags.find")}
+                placeholder={t("crm.tags.find")}
+                value={query()}
+                onValueChange={setQuery}
+                onKeyDown={(event: KeyboardEvent) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  const match = exact();
+                  if (match) toggle(match.id);
+                  else void create();
+                }}
+              />
+              <div class="crm-menu-options">
+                <For each={found()}>
+                  {(tag) => (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      class="crm-menu-option"
+                      aria-pressed={props.selected.includes(tag.id) ? "true" : "false"}
+                      onClick={() => toggle(tag.id)}
+                    >
+                      <span class="ui-menu-check" data-checked={props.selected.includes(tag.id) ? "" : undefined}>
+                        <Show when={props.selected.includes(tag.id)}>
+                          <Check aria-hidden="true" />
+                        </Show>
+                      </span>
+                      {tag.label}
+                    </Button>
+                  )}
+                </For>
+                <Show when={needle() !== "" && !exact() && props.onCreate !== undefined}>
+                  <Button variant="ghost" size="sm" class="crm-menu-option" onClick={() => void create()}>
+                    <Plus aria-hidden="true" />
+                    {t("crm.tags.create", { tag: query().trim() })}
+                  </Button>
+                </Show>
+              </div>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      </li>
+    </ul>
   );
 }
 
@@ -643,7 +743,6 @@ function CardDialog(props: {
   const [tagIds, setTagIds] = createSignal<readonly string[]>(card()?.tagIds ?? []);
   const [customerId, setCustomerId] = createSignal(card()?.customerId ?? "");
   const [value, setValue] = createSignal(moneyInput(card()?.valueMinor ?? null));
-  const [currency, setCurrency] = createSignal(card()?.currency ?? "BRL");
   const [companyOpen, setCompanyOpen] = createSignal(false);
   const [draftEdited, setDraftEdited] = createSignal(false);
   const [startsOn, setStartsOn] = createSignal(card()?.startsOn ?? "");
@@ -688,7 +787,6 @@ function CardDialog(props: {
     const found = props.customers.find((item) => item.id === id);
     setCustomerDraft(found === undefined ? emptyDraft() : draftOf(found));
     setCompanyOpen(id === NEW_CUSTOMER);
-    if (found !== undefined) setCurrency(found.currency);
   };
   const customerLabel = () => customer()?.name ?? card()?.customerName ?? "";
   const valid = () =>
@@ -740,7 +838,6 @@ function CardDialog(props: {
         customerId: linkedId,
         customerName: linkedName,
         valueMinor: money() ?? null,
-        currency: currency(),
         startsOn: startsOn() === "" ? null : startsOn(),
         closesOn: closesOn() === "" ? null : closesOn(),
         steps: stepList.map((step) => ({
@@ -865,27 +962,14 @@ function CardDialog(props: {
           </Show>
         </Show>
         <div class="kanban-grid">
-          <Field label={t("kanban.card.value")}>
-            <div class="kanban-value">
-              <NativeSelect
-                aria-label={t("kanban.card.currency")}
-                value={currency()}
-                onChange={(event) => setCurrency(event.currentTarget.value)}
-              >
-                <For
-                  each={KANBAN_CURRENCIES.includes(currency()) ? KANBAN_CURRENCIES : [currency(), ...KANBAN_CURRENCIES]}
-                >
-                  {(code) => <option value={code}>{code}</option>}
-                </For>
-              </NativeSelect>
-              <Input
-                inputmode="decimal"
-                placeholder={t("kanban.card.valuePlaceholder")}
-                value={value()}
-                invalid={money() === undefined}
-                onValueChange={setValue}
-              />
-            </div>
+          <Field label={t("kanban.card.value", { currency: props.board.currency })}>
+            <Input
+              inputmode="decimal"
+              placeholder={t("kanban.card.valuePlaceholder")}
+              value={value()}
+              invalid={money() === undefined}
+              onValueChange={setValue}
+            />
           </Field>
           <Field label={t("kanban.card.startsOn")}>
             <Input type="date" value={startsOn()} onValueChange={setStartsOn} />
@@ -921,18 +1005,15 @@ function CardDialog(props: {
                 <span class="kanban-step-text" data-done={step.done ? "" : undefined}>
                   {step.text}
                 </span>
-                <NativeSelect
-                  size="sm"
-                  aria-label={t("kanban.steps.agent")}
+                <AgentSelect
+                  agents={props.agents}
                   value={step.agentId}
-                  onChange={(event) => {
-                    const agentId = event.currentTarget.value;
-                    setSteps((current) => current.map((item, at) => (at === index() ? { ...item, agentId } : item)));
-                  }}
-                >
-                  <option value="">{t("kanban.steps.onlyMe")}</option>
-                  <For each={props.agents}>{(agent) => <option value={agent.id}>{agent.name}</option>}</For>
-                </NativeSelect>
+                  noneLabel={t("kanban.steps.onlyMe")}
+                  label={t("kanban.steps.agent")}
+                  onChange={(agentId) =>
+                    setSteps((current) => current.map((item, at) => (at === index() ? { ...item, agentId } : item)))
+                  }
+                />
                 <Input
                   size="sm"
                   type="datetime-local"
@@ -966,15 +1047,13 @@ function CardDialog(props: {
                 addStep();
               }}
             />
-            <NativeSelect
-              size="sm"
-              aria-label={t("kanban.steps.agent")}
+            <AgentSelect
+              agents={props.agents}
               value={newStepAgent()}
-              onChange={(event) => setNewStepAgent(event.currentTarget.value)}
-            >
-              <option value="">{t("kanban.steps.onlyMe")}</option>
-              <For each={props.agents}>{(agent) => <option value={agent.id}>{agent.name}</option>}</For>
-            </NativeSelect>
+              noneLabel={t("kanban.steps.onlyMe")}
+              label={t("kanban.steps.agent")}
+              onChange={setNewStepAgent}
+            />
             <Input
               size="sm"
               type="datetime-local"
@@ -1148,12 +1227,7 @@ function Column(props: {
   const { t } = useText();
   const phase = () => props.board.phases.find((item) => item.id === props.phaseId);
   const cards = createMemo(() => props.board.cards.filter((card) => card.phaseId === props.phaseId));
-  const totals = () => {
-    const sums = new Map<string, number>();
-    for (const card of cards())
-      if (card.valueMinor !== null) sums.set(card.currency, (sums.get(card.currency) ?? 0) + card.valueMinor);
-    return [...sums].filter(([, sum]) => sum > 0).map(([code, sum]) => formatMoney(sum, code));
-  };
+  const total = () => cards().reduce((sum, card) => sum + (card.valueMinor ?? 0), 0);
   const tagOf = (tagId: string) => props.tags.find((tag) => tag.id === tagId);
   const customerOf = (card: Kanban["cards"][number]) =>
     props.customers.find((item) => item.id === card.customerId)?.name ?? card.customerName;
@@ -1164,9 +1238,9 @@ function Column(props: {
         <Badge variant={KANBAN_TONE_BADGE[phase()?.tone ?? "gray"]}>{phase()?.name}</Badge>
         <span class="kanban-count">
           {cards().length}
-          <Show when={totals().length > 0}>
+          <Show when={total() > 0}>
             {" · "}
-            {totals().join(" + ")}
+            {formatMoney(total(), props.board.currency)}
           </Show>
         </span>
         <IconButton label={t("kanban.card.add")} variant="ghost" onClick={() => props.onAddCard(props.phaseId)}>
@@ -1226,7 +1300,7 @@ function Column(props: {
                       <span>{customerOf(card)}</span>
                     </Show>
                     <Show when={card.valueMinor !== null}>
-                      <span>{formatMoney(card.valueMinor ?? 0, card.currency)}</span>
+                      <span>{formatMoney(card.valueMinor ?? 0, props.board.currency)}</span>
                     </Show>
                     <Show when={card.closesOn}>
                       {(date) => <span>{t("kanban.card.closes", { date: date() })}</span>}

@@ -1,6 +1,6 @@
 import { KANBAN_CAPABILITY } from "@openbot/contracts/team-protocol/kanban-v1";
 import { KanbanView } from "@openbot/ui/features/kanban/KanbanView";
-import type { KanbanCnpjLookup } from "@openbot/ui/features/kanban/kanban-model";
+import type { KanbanAgent, KanbanCnpjLookup } from "@openbot/ui/features/kanban/kanban-model";
 import { Show } from "solid-js";
 import { appPort } from "../../app-port";
 import { useAgents } from "../agents/agents-context";
@@ -72,13 +72,12 @@ async function lookupCnpj(cnpj: string): Promise<KanbanCnpjLookup> {
   }
 }
 
-export function KanbanScreen(props: { data: KanbanData }) {
-  const { agentList } = useAgents();
+export function KanbanScreen(props: { data: KanbanData; agents: readonly KanbanAgent[] }) {
   return (
     <div class="kanban-embedded">
       <KanbanView
         data={props.data.kanban.data()}
-        agents={agentList()}
+        agents={props.agents}
         customers={props.data.customers()}
         tags={props.data.tags()}
         onCreateTag={props.data.createTag}
@@ -92,10 +91,11 @@ export function KanbanScreen(props: { data: KanbanData }) {
 }
 
 function KanbanStandalone(props: { serverId: string }) {
+  const { agentList } = useAgents();
   const data = createKanbanData(props.serverId);
   return (
     <div class="kanban-window-page">
-      <KanbanScreen data={data} />
+      <KanbanScreen data={data} agents={agentList()} />
     </div>
   );
 }

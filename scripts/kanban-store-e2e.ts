@@ -63,7 +63,6 @@ async function main(): Promise<void> {
     kind: "card-update",
     cardId: one.id,
     number: "2050TEXP",
-    currency: "USD",
     customerId: "customer-1",
     customerName: "Reginaldo José",
     valueMinor: 4200530,
@@ -83,8 +82,13 @@ async function main(): Promise<void> {
   assert.ok(board);
   const detailed = board.cards.find((card) => card.id === one.id);
   assert.equal(detailed?.number, "2050TEXP");
-  assert.equal(detailed?.currency, "USD");
-  assert.equal(board.cards.find((card) => card.id === two.id)?.currency, "BRL");
+  assert.equal(board.currency, "BRL");
+  assert.equal(detailed?.currency, "BRL");
+  await apply({ kind: "kanban-update", kanbanId: board.id, currency: "USD" });
+  board = (await snapshot()).kanbans[0];
+  assert.ok(board);
+  assert.equal(board.currency, "USD");
+  assert.ok(board.cards.every((card) => card.currency === "USD"));
   assert.equal(detailed?.customerId, "customer-1");
   assert.equal(detailed?.customerName, "Reginaldo José");
   assert.equal(detailed?.valueMinor, 4200530);

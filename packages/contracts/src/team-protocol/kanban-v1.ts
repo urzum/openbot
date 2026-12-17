@@ -51,11 +51,11 @@ const cardEdit = {
 const change = variant({
   "kanban-create": fields(
     { kind: oneOf("kanban-create"), name, phases: list(name, KANBAN_LIMITS.initialPhases) },
-    { description },
+    { description, currency },
   ),
   "kanban-update": fields(
     { kind: oneOf("kanban-update"), kanbanId: identifier },
-    { name, description, agentId: nullable(identifier) },
+    { name, description, agentId: nullable(identifier), currency },
   ),
   "kanban-delete": fields({ kind: oneOf("kanban-delete"), kanbanId: identifier }),
   "phase-create": fields({ kind: oneOf("phase-create"), kanbanId: identifier, name }, { tone }),
@@ -110,6 +110,7 @@ const board = fields({
   name,
   description,
   agentId: nullable(identifier),
+  currency,
   phases: list(named, KANBAN_LIMITS.phases),
   tags: list(named, KANBAN_LIMITS.tags),
   cards: list(card, KANBAN_LIMITS.cards),

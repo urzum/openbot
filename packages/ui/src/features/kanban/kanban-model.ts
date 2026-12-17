@@ -2,6 +2,7 @@ import type { KanbanTone } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import type { VariantProps } from "class-variance-authority";
 import type { badgeVariants } from "../../badge";
+import type { CrmAgent } from "../crm/crm-model";
 
 type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>["variant"]>;
 
@@ -35,10 +36,7 @@ export const KANBAN_DEFAULT_PHASE_TEXT = [
   "kanban.phase.default.lost",
 ] as const satisfies readonly AppTextKey[];
 
-export interface KanbanAgent {
-  id: string;
-  name: string;
-}
+export type KanbanAgent = CrmAgent;
 
 export function uniqueName(base: string, taken: readonly string[]): string {
   const used = new Set(taken.map((name) => name.trim().toLowerCase()));

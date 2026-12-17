@@ -80,6 +80,7 @@ export interface Kanban {
   name: string;
   description: string;
   agentId: string | null;
+  currency: string;
   phases: KanbanPhase[];
   tags: KanbanTag[];
   cards: KanbanCard[];
@@ -116,8 +117,15 @@ export interface KanbanCardEdit {
 }
 
 export type KanbanChange =
-  | { kind: "kanban-create"; name: string; description?: string; phases: string[] }
-  | { kind: "kanban-update"; kanbanId: string; name?: string; description?: string; agentId?: string | null }
+  | { kind: "kanban-create"; name: string; description?: string; currency?: string; phases: string[] }
+  | {
+      kind: "kanban-update";
+      kanbanId: string;
+      name?: string;
+      description?: string;
+      agentId?: string | null;
+      currency?: string;
+    }
   | { kind: "kanban-delete"; kanbanId: string }
   | { kind: "phase-create"; kanbanId: string; name: string; tone?: KanbanTone }
   | { kind: "phase-update"; phaseId: string; name?: string; tone?: KanbanTone }
@@ -254,7 +262,8 @@ export function isKanbanChange(value: unknown): value is KanbanChange {
   switch (value.kind) {
     case "kanban-create":
       return (
-        hasOnly(value, ["kind", "name", "description", "phases"]) &&
+        hasOnly(value, ["kind", "name", "description", "phases", "currency"]) &&
+        isOptional(value.currency, isCurrency) &&
         isName(value.name) &&
         isOptional(value.description, isDescription) &&
         Array.isArray(value.phases) &&
@@ -263,7 +272,8 @@ export function isKanbanChange(value: unknown): value is KanbanChange {
       );
     case "kanban-update":
       return (
-        hasOnly(value, ["kind", "kanbanId", "name", "description", "agentId"]) &&
+        hasOnly(value, ["kind", "kanbanId", "name", "description", "agentId", "currency"]) &&
+        isOptional(value.currency, isCurrency) &&
         isIdentifier(value.kanbanId) &&
         isOptional(value.name, isName) &&
         isOptional(value.description, isDescription) &&
@@ -399,6 +409,7 @@ function isKanban(value: unknown): value is Kanban {
     isName(value.name) &&
     isDescription(value.description) &&
     (value.agentId === null || isIdentifier(value.agentId)) &&
+    isCurrency(value.currency) &&
     Array.isArray(value.phases) &&
     value.phases.length <= KANBAN_LIMITS.phases &&
     value.phases.every(isNamedTone) &&

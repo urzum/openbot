@@ -45,7 +45,7 @@ function CrmWithKanban(props: { serverId: string; kanbanAllowed: boolean }) {
         requested: () => usage.crmConnectorsRequest() === serverId,
         taken: usage.takeCrmConnectorsRequest,
       }}
-      kanban={data === undefined ? undefined : () => <KanbanScreen data={data} />}
+      kanban={data === undefined ? undefined : () => <KanbanScreen data={data} agents={agentList()} />}
       kanbanBoards={data?.boardsOf}
     />
   );
