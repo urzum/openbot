@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   mac:
@@ -39,3 +39,15 @@ jobs:
             dist/*.dmg
             dist/*.zip
           if-no-files-found: error
+
+      - name: Publish the app as the latest Mac release
+        run: |
+          set -euo pipefail
+          zip="$(ls dist/*.zip | head -n 1)"
+          cp "$zip" OpenBot-urzum-mac.zip
+          if ! gh release view urzum-mac-latest >/dev/null 2>&1; then
+            gh release create urzum-mac-latest --title "Mac app (latest)" --notes "Built by urzum-mac.yml"
+          fi
+          gh release upload urzum-mac-latest OpenBot-urzum-mac.zip --clobber
+          echo "${GITHUB_SHA}" > urzum-mac-version.txt
+          gh release upload urzum-mac-latest urzum-mac-version.txt --clobber

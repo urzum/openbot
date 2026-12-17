@@ -54,3 +54,18 @@ jobs:
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
           docker push "ghcr.io/urzum/openbot:${GITHUB_SHA::7}"
           docker push ghcr.io/urzum/openbot:latest
+
+      - name: Redeploy on Coolify
+        env:
+          COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          COOLIFY_SERVICE_UUID: ${{ secrets.COOLIFY_SERVICE_UUID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$COOLIFY_TOKEN" ] || [ -z "$COOLIFY_URL" ] || [ -z "$COOLIFY_SERVICE_UUID" ]; then
+            echo "Coolify secrets are not set: redeploy it by hand."
+            exit 0
+          fi
+          curl --fail --silent --show-error \
+            --header "Authorization: Bearer $COOLIFY_TOKEN" \
+            "${COOLIFY_URL%/}/api/v1/services/$COOLIFY_SERVICE_UUID/restart?latest=true"
