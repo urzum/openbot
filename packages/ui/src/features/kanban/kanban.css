@@ -335,3 +335,36 @@
   min-width: 0;
   flex: 1;
 }
+
+.kanban-tone[data-tone="tone-blue"] {
+  --kanban-tone: var(--openbot-file-blue);
+}
+
+.kanban-tone[data-tone="tone-green"] {
+  --kanban-tone: var(--openbot-file-green);
+}
+
+.kanban-tone[data-tone="tone-yellow"] {
+  --kanban-tone: var(--openbot-file-yellow);
+}
+
+.kanban-tone[data-tone="tone-orange"] {
+  --kanban-tone: var(--openbot-file-orange);
+}
+
+.kanban-tone[data-tone="tone-red"] {
+  --kanban-tone: var(--openbot-file-red);
+}
+
+.kanban-tone[data-tone="tone-purple"] {
+  --kanban-tone: color-mix(in srgb, var(--openbot-file-blue) 50%, var(--openbot-file-pink));
+}
+
+.kanban-tone[data-tone="tone-pink"] {
+  --kanban-tone: var(--openbot-file-pink);
+}
+
+.kanban-tone[data-tone]:not([data-tone="tone-gray"]) {
+  background: color-mix(in srgb, var(--kanban-tone) 24%, transparent);
+  color: color-mix(in srgb, var(--kanban-tone) 70%, var(--openbot-text));
+}
