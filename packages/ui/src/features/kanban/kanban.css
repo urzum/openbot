@@ -194,8 +194,13 @@
 }
 
 .kanban-row .ui-input {
-  min-width: 0;
-  flex: 1;
+  min-width: 8rem;
+  flex: 1 1 auto;
+}
+
+.kanban-row .ui-native-select {
+  width: 8rem;
+  flex: none;
 }
 
 .kanban-tag-picker {
