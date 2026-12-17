@@ -616,6 +616,9 @@ does not move the switch.
   writes one activity row for each customer that it changes, and calls `changed()` once. A customer
   update names the `revision` that it read; a stale one gets `{ ok: false, conflict: "revision" }`
   and writes nothing.
+- Fork change: `crm_propose` approves its own proposal at once (actor "Direct write by agent") and
+  reports `applied`; a stale write stays `pending`. The status resolver also accepts `cliente`,
+  `ex-cliente` and `former customer` for the built-in statuses. `scripts/crm-tool-direct-e2e.ts` covers it.
 - Agents use six Kanban `openbot` tools (`agent/kanban-tool.ts`, fork): `kanban_find`, `kanban_card`,
   `kanban_card_create`, `kanban_card_update`, `kanban_card_move` and `kanban_step_done`. They read
   `urzum-crm.db` through the Kanban handle and follow the CRM gates (no remote member, no external

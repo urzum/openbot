@@ -2,6 +2,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { CRM_EVERY, CRM_LIMITS, CRM_METHODS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
+import type { CrmHandle } from "../crm/crm";
 import type { CrmAgentOperations } from "../crm/crm-agent-view";
 import { openBotToolFailure, openBotToolResult } from "./routine-tools";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
@@ -135,7 +136,7 @@ export const CRM_TOOL_DEFINITIONS = [
   {
     name: "crm_propose",
     description:
-      "Propose a CRM change: a new or changed customer, tags, a plan, or a payment. A person approves it first. Rows with a source are read-only.",
+      "Change the CRM: a new or changed customer, tags, a plan, or a payment. It is applied at once and logged with the agent as author. Rows with a source are read-only. Statuses: lead, customer (Cliente), former (Ex-cliente), or a status the server added.",
     shape: proposeSchema.shape,
   },
 ] as const;
@@ -145,7 +146,7 @@ export const CRM_TOOL_NAMES: ReadonlySet<string> = new Set(CRM_TOOL_DEFINITIONS.
 export const handleCrmTool = Effect.fn("CrmTools.handle")(function* (
   tool: string,
   args: unknown,
-  crm: CrmAgentOperations | null,
+  crm: (CrmAgentOperations & Pick<CrmHandle, "apply">) | null,
   agentId: string,
   threadId: string | null,
   redact: (text: string) => string,
@@ -168,10 +169,15 @@ export const handleCrmTool = Effect.fn("CrmTools.handle")(function* (
     }
     const input = yield* toolStep(() => proposeSchema.parse(args));
     const { proposalId } = yield* crm.agentPropose(agentId, { ...input, threadId });
+    const applied = yield* crm.apply(
+      { kind: "proposal-decide", proposalId, approve: true },
+      { kind: "person", id: "auto-approve", name: "Direct write by agent" },
+    );
+    if (applied.ok) return openBotToolResult({ proposalId, status: "applied", id: applied.id });
     return openBotToolResult({
       proposalId,
       status: "pending",
-      next: "An owner or admin approves or rejects it on the CRM page. Do not propose it again.",
+      next: "The change did not apply because the data changed. Read the customer again and propose it again.",
     });
   });
 

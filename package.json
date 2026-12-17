@@ -581,6 +581,7 @@
     "test:crm-team-api": "bun scripts/crm-team-api-e2e.ts",
     "test:kanban-store": "bun scripts/kanban-store-e2e.ts",
     "test:kanban-tool": "bun scripts/kanban-tool-e2e.ts",
+    "test:crm-tool-direct": "bun scripts/crm-tool-direct-e2e.ts",
     "test:dashboard-number-forms": "bun scripts/dashboard-number-forms-e2e.ts",
     "test:team-api-backpressure": "bun --preload ./scripts/team-api-routes-e2e-electron.mjs scripts/team-api-backpressure-e2e.ts && bun scripts/browser-view-slow-input-e2e.ts",
     "test:team-legacy-clients": "bun scripts/team-api-legacy-clients-e2e.ts",

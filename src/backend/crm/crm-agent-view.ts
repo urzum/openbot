@@ -34,6 +34,14 @@ import {
 
 const CRM_HIDDEN = "hidden";
 
+const BUILTIN_STATUS_ALIASES: ReadonlyMap<string, string> = new Map([
+  ["cliente", "customer"],
+  ["ex-cliente", "former"],
+  ["ex cliente", "former"],
+  ["ex-customer", "former"],
+  ["former customer", "former"],
+]);
+
 type Hidden = ReadonlySet<CrmPrivateField>;
 
 function activityParts(kind: string, field: unknown): CrmPrivateField[] {
@@ -216,10 +224,13 @@ export class CrmAgentView {
   }
 
   #resolveStatus(value: string): string {
-    const lower = value.toLowerCase();
+    const lower = value.trim().toLowerCase();
+    const alias = BUILTIN_STATUS_ALIASES.get(lower);
     const status = this.#store
       .statuses()
-      .find((item) => item.id === value || item.label?.toLowerCase() === lower || item.id === lower);
+      .find(
+        (item) => item.id === value || item.label?.toLowerCase() === lower || item.id === lower || item.id === alias,
+      );
     if (!status) throw crmMissing("error.crm.statusMissing");
     return status.id;
   }
