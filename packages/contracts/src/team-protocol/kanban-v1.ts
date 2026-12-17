@@ -1,7 +1,8 @@
-import { KANBAN_LIMITS, KANBAN_TONES } from "../ipc-kanban";
+import { KANBAN_LIMITS, KANBAN_LINK_KINDS, KANBAN_TONES } from "../ipc-kanban";
 import {
   type AdminDecoder,
   adminRoute,
+  boolean,
   count,
   empty,
   fields,
@@ -27,6 +28,21 @@ const notes = string(KANBAN_LIMITS.notes);
 const timestamp = string(64);
 const tone = oneOf(...KANBAN_TONES);
 const ids = (maximum: number) => list(identifier, maximum);
+const day = string(10);
+const stepText = string(KANBAN_LIMITS.stepText);
+const url = string(KANBAN_LIMITS.url);
+const linkKind = oneOf(...KANBAN_LINK_KINDS);
+const stepInput = fields({ text: stepText, done: boolean });
+const linkInput = fields({ kind: linkKind, title: name, url });
+const cardEdit = {
+  customerId: nullable(identifier),
+  customerName: name,
+  valueMinor: nullable(count),
+  startsOn: nullable(day),
+  closesOn: nullable(day),
+  steps: list(stepInput, KANBAN_LIMITS.steps),
+  links: list(linkInput, KANBAN_LIMITS.links),
+};
 
 const change = variant({
   "kanban-create": fields(
@@ -47,11 +63,11 @@ const change = variant({
   "tag-delete": fields({ kind: oneOf("tag-delete"), tagId: identifier }),
   "card-create": fields(
     { kind: oneOf("card-create"), phaseId: identifier, title: name },
-    { notes, tagIds: ids(KANBAN_LIMITS.cardTags) },
+    { notes, tagIds: ids(KANBAN_LIMITS.cardTags), ...cardEdit },
   ),
   "card-update": fields(
     { kind: oneOf("card-update"), cardId: identifier },
-    { title: name, notes, tagIds: ids(KANBAN_LIMITS.cardTags) },
+    { title: name, notes, tagIds: ids(KANBAN_LIMITS.cardTags), ...cardEdit },
   ),
   "card-move": fields({ kind: oneOf("card-move"), cardId: identifier, phaseId: identifier, index: count }),
   "card-delete": fields({ kind: oneOf("card-delete"), cardId: identifier }),
@@ -64,6 +80,13 @@ const card = fields({
   title: name,
   notes,
   tagIds: ids(KANBAN_LIMITS.cardTags),
+  customerId: nullable(identifier),
+  customerName: name,
+  valueMinor: nullable(count),
+  startsOn: nullable(day),
+  closesOn: nullable(day),
+  steps: list(fields({ id: identifier, text: stepText, done: boolean }), KANBAN_LIMITS.steps),
+  links: list(fields({ id: identifier, kind: linkKind, title: name, url }), KANBAN_LIMITS.links),
   createdAt: timestamp,
   updatedAt: timestamp,
 });

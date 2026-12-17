@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { KanbanChange } from "@openbot/contracts/ipc";
+import { isKanbanSnapshot, type KanbanChange } from "@openbot/contracts/ipc";
+import { KANBAN_CODECS, KANBAN_ROUTES } from "@openbot/contracts/team-protocol/kanban-v1";
 import { Effect } from "effect";
 import { createKanban } from "../src/backend/urzum/kanban";
 
@@ -98,6 +99,24 @@ async function main(): Promise<void> {
   );
   await apply({ kind: "card-update", cardId: one.id, customerId: null, valueMinor: null });
   board = (await snapshot()).kanbans[0];
+  const wireSnapshot = KANBAN_CODECS.get(KANBAN_ROUTES.snapshot);
+  const wireApply = KANBAN_CODECS.get(KANBAN_ROUTES.apply);
+  assert.ok(wireSnapshot && wireApply);
+  const received = wireSnapshot.response(200, await snapshot());
+  assert.deepEqual(received, JSON.parse(JSON.stringify(await snapshot())));
+  assert.ok(isKanbanSnapshot(received));
+  const detailChange: KanbanChange = {
+    kind: "card-update",
+    cardId: one.id,
+    customerId: "customer-2",
+    customerName: "Outro",
+    valueMinor: 100,
+    startsOn: "2026-01-02",
+    closesOn: null,
+    steps: [{ text: "a", done: false }],
+    links: [{ kind: "agenda", title: "", url: "https://example.com" }],
+  };
+  assert.deepEqual(wireApply.request(detailChange), detailChange);
   const cleared = board?.cards.find((card) => card.id === one.id);
   assert.equal(cleared?.customerId, null);
   assert.equal(cleared?.customerName, "");
