@@ -1,21 +1,6 @@
 import type { KanbanTone } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import type { VariantProps } from "class-variance-authority";
-import type { badgeVariants } from "../../badge";
 import type { CrmAgent } from "../crm/crm-model";
-
-type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>["variant"]>;
-
-export const KANBAN_TONE_BADGE = {
-  gray: "secondary",
-  blue: "info-light",
-  green: "success-light",
-  yellow: "warning-light",
-  orange: "warning-outline",
-  red: "destructive-light",
-  purple: "primary-light",
-  pink: "primary-outline",
-} as const satisfies Record<KanbanTone, BadgeVariant>;
 
 export const KANBAN_TONE_TEXT = {
   gray: "kanban.tone.gray",

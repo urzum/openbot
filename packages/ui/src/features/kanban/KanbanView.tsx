@@ -47,7 +47,6 @@ import {
   isValidCpf,
   KANBAN_CURRENCIES,
   KANBAN_DEFAULT_PHASE_TEXT,
-  KANBAN_TONE_BADGE,
   KANBAN_TONE_TEXT,
   type KanbanAgent,
   type KanbanCnpjLookup,
@@ -1254,7 +1253,9 @@ function Column(props: {
   return (
     <section class="kanban-column" data-hover={hovering() ? "" : undefined}>
       <header class="kanban-column-head">
-        <Badge variant={KANBAN_TONE_BADGE[phase()?.tone ?? "gray"]}>{phase()?.name}</Badge>
+        <Badge variant="secondary" class="kanban-tone" data-tone={`tone-${phase()?.tone ?? "gray"}`}>
+          {phase()?.name}
+        </Badge>
         <span class="kanban-count">
           {cards().length}
           <Show when={total() > 0}>
