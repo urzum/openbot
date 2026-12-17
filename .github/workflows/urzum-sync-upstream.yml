@@ -1,0 +1,138 @@
+name: Urzum sync upstream
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Upstream tag to merge, for example v0.91.1. Empty means the newest stable tag.
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  actions: write
+  issues: write
+
+concurrency:
+  group: urzum-sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Merge the newest upstream release and rebuild
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM_URL: https://github.com/nightly-labs/openbot.git
+      REQUESTED_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Check out the fork
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+
+      - name: Find the upstream release
+        id: find
+        run: |
+          set -euo pipefail
+          if [ -n "$REQUESTED_TAG" ]; then
+            tag="$REQUESTED_TAG"
+          else
+            tag="$(git ls-remote --tags --refs "$UPSTREAM_URL" | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
+          fi
+          if [ -z "$tag" ]; then
+            echo "No upstream release tag found" >&2
+            exit 1
+          fi
+          git fetch --no-tags "$UPSTREAM_URL" "refs/tags/$tag:refs/upstream-tags/$tag"
+          if git merge-base --is-ancestor "refs/upstream-tags/$tag" HEAD; then
+            echo "The fork already contains $tag"
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Merge the release
+        id: merge
+        if: steps.find.outputs.needed == 'true'
+        env:
+          TAG: ${{ steps.find.outputs.tag }}
+        run: |
+          set -uo pipefail
+          git config user.name "urzum-sync-bot"
+          git config user.email "urzum-sync-bot@users.noreply.github.com"
+          if git merge --no-ff -m "Merge upstream $TAG" "refs/upstream-tags/$TAG"; then
+            echo "conflicts=" >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "conflicts<<EOF_CONFLICTS"
+              git diff --name-only --diff-filter=U
+              echo "EOF_CONFLICTS"
+            } >> "$GITHUB_OUTPUT"
+            git merge --abort
+          fi
+
+      - name: Set up Bun
+        if: steps.find.outputs.needed == 'true' && steps.merge.outputs.conflicts == ''
+        uses: ./.github/actions/setup-bun
+
+      - name: Check the merged code
+        id: check
+        if: steps.find.outputs.needed == 'true' && steps.merge.outputs.conflicts == ''
+        run: |
+          set -uo pipefail
+          status=ok
+          for script in typecheck:node typecheck:renderer test:kanban-store i18n:check; do
+            echo "::group::$script"
+            if ! bun run "$script"; then
+              status="$script"
+              echo "::endgroup::"
+              break
+            fi
+            echo "::endgroup::"
+          done
+          echo "failed=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Push the merge and start the builds
+        if: steps.find.outputs.needed == 'true' && steps.merge.outputs.conflicts == '' && steps.check.outputs.failed == 'ok'
+        env:
+          TAG: ${{ steps.find.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git push origin HEAD:main
+          if [ -z "${{ secrets.FORK_SYNC_TOKEN }}" ]; then
+            echo "No FORK_SYNC_TOKEN: the push of a merge does not start workflows by itself, so they are started by hand."
+          fi
+          gh workflow run urzum-image.yml --ref main
+          gh workflow run urzum-mac.yml --ref main
+          gh issue create --title "OpenBot $TAG foi integrado: falta o redeploy no Coolify" \
+            --body "A versão $TAG do OpenBot oficial foi mesclada no fork e as duas montagens (imagem do servidor e app do Mac) foram iniciadas em Actions. Quando a imagem terminar, peça o redeploy no Coolify com pull da latest."
+
+      - name: Report a merge that needs a person
+        if: steps.find.outputs.needed == 'true' && (steps.merge.outputs.conflicts != '' || (steps.check.outputs.failed != 'ok' && steps.check.outputs.failed != ''))
+        env:
+          TAG: ${{ steps.find.outputs.tag }}
+          CONFLICTS: ${{ steps.merge.outputs.conflicts }}
+          FAILED: ${{ steps.check.outputs.failed }}
+        run: |
+          set -euo pipefail
+          title="OpenBot $TAG não entrou no fork: precisa de revisão"
+          if [ -n "$CONFLICTS" ]; then
+            reason="Conflitos de merge nestes arquivos:"$'\n\n'"$CONFLICTS"
+          else
+            reason="A mescla funcionou, mas a verificação \`$FAILED\` falhou. Nada foi enviado para o main."
+          fi
+          body="$reason"$'\n\n'"Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          existing="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+          exit 1
