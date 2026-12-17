@@ -1,7 +1,6 @@
 import { isUpdateActivePhase } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
-import { KANBAN_CAPABILITY } from "@openbot/contracts/team-protocol/kanban-v1";
 import { MACHINE_RESOURCES_CAPABILITY } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { createRailCreditMove, creditsRailMenu, serverCreditPayment } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
@@ -108,9 +107,6 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   function crmRailAction(): ((button: HTMLElement) => void) | undefined {
     return crmShown() ? windowPage.openCrm : undefined;
   }
-  function kanbanRailAction(): ((button: HTMLElement) => void) | undefined {
-    return serverCanAdminister(activeServer(), KANBAN_CAPABILITY) ? windowPage.openKanban : undefined;
-  }
   function emailRailAction(): ((button: HTMLElement) => void) | undefined {
     return serverHasEmail(activeServer()) && usage.emailEnabled() === true ? windowPage.openEmail : undefined;
   }
@@ -212,7 +208,6 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onProviders={openProviders()}
       onCrm={crmRailAction()}
       onCrmConnectors={crmConnectorsAction()}
-      onKanban={kanbanRailAction()}
       onEmail={emailRailAction()}
       onEmailWindow={emailWindowAction()}
       onCredits={creditsRailAction()}

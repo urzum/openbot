@@ -59,6 +59,51 @@ async function main(): Promise<void> {
   );
   assert.deepEqual(board.cards.find((card) => card.id === one.id)?.tagIds, [tag.id]);
 
+  await apply({
+    kind: "card-update",
+    cardId: one.id,
+    customerId: "customer-1",
+    customerName: "Reginaldo José",
+    valueMinor: 4200530,
+    startsOn: "2026-12-03",
+    closesOn: null,
+    steps: [
+      { text: "Ligar para o cliente", done: true },
+      { text: "  ", done: false },
+      { text: "Mandar WhatsApp", done: false },
+    ],
+    links: [
+      { kind: "document", title: "Proposta", url: "https://example.com/proposta" },
+      { kind: "agenda", title: "", url: "" },
+    ],
+  });
+  board = (await snapshot()).kanbans[0];
+  assert.ok(board);
+  const detailed = board.cards.find((card) => card.id === one.id);
+  assert.equal(detailed?.customerId, "customer-1");
+  assert.equal(detailed?.customerName, "Reginaldo José");
+  assert.equal(detailed?.valueMinor, 4200530);
+  assert.equal(detailed?.startsOn, "2026-12-03");
+  assert.equal(detailed?.closesOn, null);
+  assert.deepEqual(
+    detailed?.steps.map((step) => [step.text, step.done]),
+    [
+      ["Ligar para o cliente", true],
+      ["Mandar WhatsApp", false],
+    ],
+  );
+  assert.deepEqual(
+    detailed?.links.map((link) => link.kind),
+    ["document"],
+  );
+  await apply({ kind: "card-update", cardId: one.id, customerId: null, valueMinor: null });
+  board = (await snapshot()).kanbans[0];
+  const cleared = board?.cards.find((card) => card.id === one.id);
+  assert.equal(cleared?.customerId, null);
+  assert.equal(cleared?.customerName, "");
+  assert.equal(cleared?.valueMinor, null);
+  assert.equal(cleared?.steps.length, 2);
+
   await refused({ kind: "phase-delete", phaseId: contato.id });
   await apply({ kind: "phase-delete", phaseId: contato.id, moveCardsTo: fechado.id });
   board = (await snapshot()).kanbans[0];

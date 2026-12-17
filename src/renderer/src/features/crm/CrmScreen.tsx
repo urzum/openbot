@@ -1,6 +1,7 @@
 import { CrmView } from "@openbot/ui/features/crm/CrmView";
 import type { CrmAgent } from "@openbot/ui/features/crm/crm-model";
 import type { CrmConnectorsRequest } from "@openbot/ui/features/crm/crm-state";
+import type { JSX } from "@solidjs/web";
 import { createCrmController } from "./crm-controller";
 import type { CrmHost } from "./crm-port";
 
@@ -9,6 +10,7 @@ export function CrmScreen(props: {
   host: CrmHost;
   agents: readonly CrmAgent[];
   connectors?: CrmConnectorsRequest | undefined;
+  kanban?: JSX.Element | undefined;
 }) {
   const crm = createCrmController(props.host, props.serverId);
   return (
@@ -25,6 +27,7 @@ export function CrmScreen(props: {
         onLoadPaid={crm.onLoadPaid}
         onSelect={crm.onSelect}
         connectors={props.connectors}
+        kanban={props.kanban}
       />
     </div>
   );

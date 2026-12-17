@@ -100,6 +100,13 @@ export function mockKanban(seed: MockKanbanSeed): OpenBotDesktopApi["kanban"] {
           title: change.title,
           notes: change.notes ?? "",
           tagIds: change.tagIds ?? [],
+          customerId: change.customerId ?? null,
+          customerName: change.customerName ?? "",
+          valueMinor: change.valueMinor ?? null,
+          startsOn: change.startsOn ?? null,
+          closesOn: change.closesOn ?? null,
+          steps: (change.steps ?? []).map((step, index) => ({ id: `step-${index}`, ...step })),
+          links: (change.links ?? []).map((link, index) => ({ id: `link-${index}`, ...link })),
           createdAt: now(),
           updatedAt: now(),
         });
@@ -111,6 +118,15 @@ export function mockKanban(seed: MockKanbanSeed): OpenBotDesktopApi["kanban"] {
         if (card && change.title !== undefined) card.title = change.title;
         if (card && change.notes !== undefined) card.notes = change.notes;
         if (card && change.tagIds !== undefined) card.tagIds = change.tagIds;
+        if (card && change.customerId !== undefined) card.customerId = change.customerId;
+        if (card && change.customerName !== undefined) card.customerName = change.customerName;
+        if (card && change.valueMinor !== undefined) card.valueMinor = change.valueMinor;
+        if (card && change.startsOn !== undefined) card.startsOn = change.startsOn;
+        if (card && change.closesOn !== undefined) card.closesOn = change.closesOn;
+        if (card && change.steps !== undefined)
+          card.steps = change.steps.map((step, index) => ({ id: `step-${index}`, ...step }));
+        if (card && change.links !== undefined)
+          card.links = change.links.map((link, index) => ({ id: `link-${index}`, ...link }));
         if (card) card.updatedAt = now();
         return change.cardId;
       }

@@ -2,7 +2,9 @@ import type { CrmCustomer } from "@openbot/contracts/ipc";
 import { buttonVariants, CreditCard, DropdownMenu, IconButton, Plug, Plus, SlidingTabs, UsersRound } from "@openbot/ui";
 import { FileSearch } from "@openbot/ui/features/files/FileList";
 import { useText } from "@openbot/ui/text";
+import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, For, Show } from "solid-js";
+import { Kanban } from "../../navigation-icons";
 import { CrmCustomerPanel } from "./CrmCustomerPanel";
 import { CrmCustomers } from "./CrmCustomers";
 import { CrmDialog } from "./CrmDialog";
@@ -11,11 +13,15 @@ import { ReviewButton, ReviewPanel } from "./CrmReview";
 import { CRM_TABS, type CrmTab, payState } from "./crm-model";
 import { type CrmForm, type CrmViewModel, type CrmViewProps, createCrmView } from "./crm-state";
 
-const TAB_ICON = { customers: UsersRound, payments: CreditCard } satisfies Record<CrmTab, typeof UsersRound>;
-const TAB_KEY = { customers: "crm.tab.customers", payments: "crm.tab.payments" } as const satisfies Record<
+const TAB_ICON = { kanban: Kanban, customers: UsersRound, payments: CreditCard } satisfies Record<
   CrmTab,
-  string
+  typeof UsersRound
 >;
+const TAB_KEY = {
+  kanban: "crm.tab.kanban",
+  customers: "crm.tab.customers",
+  payments: "crm.tab.payments",
+} as const satisfies Record<CrmTab, string>;
 
 function isTab(value: string): value is CrmTab {
   return CRM_TABS.some((tab) => tab === value);
@@ -46,7 +52,7 @@ function NewMenu(props: { crm: CrmViewModel }) {
   );
 }
 
-export function CrmView(props: CrmViewProps) {
+export function CrmView(props: CrmViewProps & { kanban?: JSX.Element | undefined }) {
   const { t, format } = useText();
   const crm = createCrmView(props);
   createEffect(
@@ -57,6 +63,9 @@ export function CrmView(props: CrmViewProps) {
       crm.openForm({ kind: "source", source: null });
     },
   );
+  const tabs = (): readonly CrmTab[] =>
+    props.kanban === undefined ? CRM_TABS.filter((tab) => tab !== "kanban") : CRM_TABS;
+  const currentTab = (): CrmTab => (tabs().includes(crm.layout.tab) ? crm.layout.tab : "customers");
   const late = createMemo(() => crm.data().open.filter((payment) => payState(payment, crm.today()) === "late").length);
 
   const drawerOpen = () => crm.selected() !== null || crm.view.agents;
@@ -78,7 +87,7 @@ export function CrmView(props: CrmViewProps) {
   return (
     <SlidingTabs.Root
       class="crm-page"
-      value={crm.layout.tab}
+      value={currentTab()}
       onChange={(value: string) => {
         if (isTab(value))
           crm.setLayout((draft) => {
@@ -89,7 +98,7 @@ export function CrmView(props: CrmViewProps) {
       <header class="crm-top">
         <h1 class="sr-only">{t("crm.page.title")}</h1>
         <SlidingTabs.List aria-label={t("crm.tabs.label")}>
-          <For each={CRM_TABS}>
+          <For each={tabs()}>
             {(tab) => {
               const Icon = TAB_ICON[tab];
               return (
@@ -106,7 +115,7 @@ export function CrmView(props: CrmViewProps) {
             }}
           </For>
         </SlidingTabs.List>
-        <div class="crm-top-tools">
+        <div class="crm-top-tools" hidden={currentTab() === "kanban"}>
           <FileSearch
             class="crm-search"
             label={t("crm.search")}
@@ -130,6 +139,11 @@ export function CrmView(props: CrmViewProps) {
       </header>
       <div class="crm-body">
         <SlidingTabs.ContentSlot class="crm-views">
+          <Show when={props.kanban !== undefined}>
+            <SlidingTabs.Content value="kanban" class="crm-view">
+              {props.kanban}
+            </SlidingTabs.Content>
+          </Show>
           <SlidingTabs.Content value="customers" class="crm-view">
             <CrmCustomers crm={crm} />
           </SlidingTabs.Content>

@@ -1,6 +1,8 @@
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
+import { KANBAN_CAPABILITY } from "@openbot/contracts/team-protocol/kanban-v1";
 import { Show } from "solid-js";
 import { useAgents } from "../agents/agents-context";
+import { KanbanScreen } from "../kanban/KanbanPage";
 import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useUsage } from "../usage/usage-context";
@@ -17,6 +19,11 @@ export function CrmPage(props: { serverId: string }) {
       servers().find((server) => server.id === props.serverId),
       CRM_CAPABILITY,
     );
+  const kanbanAllowed = () =>
+    serverCanAdminister(
+      servers().find((server) => server.id === props.serverId),
+      KANBAN_CAPABILITY,
+    );
   return (
     <Show when={allowed() ? props.serverId : null} keyed>
       {(serverId) => (
@@ -28,6 +35,7 @@ export function CrmPage(props: { serverId: string }) {
             requested: () => usage.crmConnectorsRequest() === serverId,
             taken: usage.takeCrmConnectorsRequest,
           }}
+          kanban={kanbanAllowed() ? <KanbanScreen serverId={serverId} /> : undefined}
         />
       )}
     </Show>

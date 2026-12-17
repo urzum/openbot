@@ -7,6 +7,7 @@ export const messages = {
   "crm.page.conflict": "Outra pessoa alterou este cliente. O CRM mostra agora a versão mais recente.",
   "crm.page.loadFailed": "Não foi possível carregar o CRM.",
   "crm.tabs.label": "Visualizações do CRM",
+  "crm.tab.kanban": "Kanban",
   "crm.tab.customers": "Clientes",
   "crm.tab.payments": "Pagamentos",
   "crm.search": "Buscar no CRM",

@@ -2,17 +2,21 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import {
   KANBAN_LIMITS,
+  KANBAN_LINK_KINDS,
   KANBAN_TONES,
   type Kanban,
   type KanbanApplyResult,
   type KanbanCard,
+  type KanbanCardEdit,
   type KanbanChange,
+  type KanbanLink,
   type KanbanPhase,
   type KanbanSnapshot,
+  type KanbanStep,
   type KanbanTag,
   type KanbanTone,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { databaseRow, databaseRows } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
@@ -63,6 +67,16 @@ CREATE TABLE IF NOT EXISTS kanban_card_tags (
 );
 `;
 
+const CARD_COLUMNS: readonly (readonly [string, string])[] = [
+  ["customer_id", "TEXT"],
+  ["customer_name", "TEXT NOT NULL DEFAULT ''"],
+  ["value_minor", "INTEGER"],
+  ["starts_on", "TEXT"],
+  ["closes_on", "TEXT"],
+  ["steps", "TEXT NOT NULL DEFAULT '[]'"],
+  ["links", "TEXT NOT NULL DEFAULT '[]'"],
+];
+
 const DEFAULT_TONES: readonly KanbanTone[] = ["gray", "blue", "yellow", "orange", "purple", "green"];
 
 type Row = DynamicRecord;
@@ -74,6 +88,46 @@ function fail(code: "missing" | "refused", key: KanbanErrorKey): never {
 function text(row: Row, column: string): string {
   const value = row[column];
   return typeof value === "string" ? value : "";
+}
+
+function nullableText(row: Row, column: string): string | null {
+  const value = row[column];
+  return typeof value === "string" && value !== "" ? value : null;
+}
+
+function parseList(row: Row, column: string): unknown[] {
+  try {
+    const parsed = JSON.parse(text(row, column));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function steps(row: Row): KanbanStep[] {
+  const result: KanbanStep[] = [];
+  for (const item of parseList(row, "steps")) {
+    if (!isDynamicRecord(item)) continue;
+    const { id, text: label, done } = item;
+    if (typeof id === "string" && typeof label === "string") result.push({ id, text: label, done: done === true });
+  }
+  return result;
+}
+
+function links(row: Row): KanbanLink[] {
+  const result: KanbanLink[] = [];
+  for (const item of parseList(row, "links")) {
+    if (!isDynamicRecord(item)) continue;
+    const { id, kind, title, url } = item;
+    if (
+      typeof id === "string" &&
+      typeof title === "string" &&
+      typeof url === "string" &&
+      isOneOf(KANBAN_LINK_KINDS, kind)
+    )
+      result.push({ id, kind, title, url });
+  }
+  return result;
 }
 
 function tone(row: Row): KanbanTone {
@@ -95,7 +149,16 @@ export class KanbanStore {
     this.#db.exec("PRAGMA journal_mode = WAL");
     this.#db.exec("PRAGMA foreign_keys = ON");
     this.#db.exec(SCHEMA);
+    this.#migrate();
     this.#now = options.now ?? (() => new Date());
+  }
+
+  #migrate(): void {
+    const present = new Set(
+      databaseRows(this.#db.prepare("PRAGMA table_info(kanban_cards)").all()).map((row) => text(row, "name")),
+    );
+    for (const [column, definition] of CARD_COLUMNS)
+      if (!present.has(column)) this.#db.exec(`ALTER TABLE kanban_cards ADD COLUMN ${column} ${definition}`);
   }
 
   close(): void {
@@ -130,6 +193,13 @@ export class KanbanStore {
           title: text(row, "title"),
           notes: text(row, "notes"),
           tagIds: tagIdsByCard.get(text(row, "id")) ?? [],
+          customerId: nullableText(row, "customer_id"),
+          customerName: text(row, "customer_name"),
+          valueMinor: typeof row.value_minor === "number" ? row.value_minor : null,
+          startsOn: nullableText(row, "starts_on"),
+          closesOn: nullableText(row, "closes_on"),
+          steps: steps(row),
+          links: links(row),
           createdAt: text(row, "created_at"),
           updatedAt: text(row, "updated_at"),
         }));
@@ -254,6 +324,38 @@ export class KanbanStore {
       if (text(tag, "board_id") !== boardId) fail("refused", "error.kanban.otherBoard");
     }
     return unique;
+  }
+
+  #applyDetails(cardId: string, edit: KanbanCardEdit): void {
+    if (edit.customerId !== undefined) {
+      this.#exec("UPDATE kanban_cards SET customer_id = ? WHERE id = ?", edit.customerId, cardId);
+      if (edit.customerId === null) this.#exec("UPDATE kanban_cards SET customer_name = '' WHERE id = ?", cardId);
+    }
+    if (edit.customerName !== undefined)
+      this.#exec("UPDATE kanban_cards SET customer_name = ? WHERE id = ?", edit.customerName, cardId);
+    if (edit.valueMinor !== undefined)
+      this.#exec("UPDATE kanban_cards SET value_minor = ? WHERE id = ?", edit.valueMinor, cardId);
+    if (edit.startsOn !== undefined)
+      this.#exec("UPDATE kanban_cards SET starts_on = ? WHERE id = ?", edit.startsOn, cardId);
+    if (edit.closesOn !== undefined)
+      this.#exec("UPDATE kanban_cards SET closes_on = ? WHERE id = ?", edit.closesOn, cardId);
+    if (edit.steps !== undefined) {
+      const kept: KanbanStep[] = edit.steps
+        .filter((step) => step.text.trim() !== "")
+        .map((step) => ({ id: randomUUID(), text: step.text.trim(), done: step.done }));
+      this.#exec("UPDATE kanban_cards SET steps = ? WHERE id = ?", JSON.stringify(kept), cardId);
+    }
+    if (edit.links !== undefined) {
+      const kept: KanbanLink[] = edit.links
+        .filter((link) => link.url.trim() !== "")
+        .map((link) => ({
+          id: randomUUID(),
+          kind: link.kind,
+          title: link.title.trim(),
+          url: link.url.trim(),
+        }));
+      this.#exec("UPDATE kanban_cards SET links = ? WHERE id = ?", JSON.stringify(kept), cardId);
+    }
   }
 
   #setCardTags(cardId: string, tagIds: readonly string[]): void {
@@ -400,6 +502,7 @@ export class KanbanStore {
           stamp,
         );
         this.#setCardTags(id, tagIds);
+        this.#applyDetails(id, change);
         return { id };
       }
       case "card-update": {
@@ -410,6 +513,7 @@ export class KanbanStore {
           this.#exec("UPDATE kanban_cards SET notes = ? WHERE id = ?", change.notes, change.cardId);
         if (change.tagIds !== undefined)
           this.#setCardTags(change.cardId, this.#checkTags(text(card, "board_id"), change.tagIds));
+        this.#applyDetails(change.cardId, change);
         this.#exec("UPDATE kanban_cards SET updated_at = ? WHERE id = ?", this.#stamp(), change.cardId);
         return { id: change.cardId };
       }

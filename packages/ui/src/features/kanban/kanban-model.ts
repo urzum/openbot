@@ -59,3 +59,36 @@ export function dropIndex(list: HTMLElement, clientY: number, skipCardId: string
   });
   return before === -1 ? items.length : before;
 }
+
+export interface KanbanCustomer {
+  id: string;
+  name: string;
+  contactName: string;
+  contactEmail: string;
+  phone: string;
+  taxId: string;
+  address: string;
+}
+
+export function parseMoney(input: string): number | null | undefined {
+  const cleaned = input.replace(/[^\d.,]/g, "");
+  if (cleaned === "") return null;
+  const normalized = cleaned.includes(",") ? cleaned.replace(/\./g, "").replace(",", ".") : cleaned;
+  const value = Number(normalized);
+  if (!Number.isFinite(value) || value < 0) return undefined;
+  return Math.round(value * 100);
+}
+
+export function moneyInput(minor: number | null): string {
+  if (minor === null) return "";
+  return (minor / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export function webUrl(value: string): string | null {
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}

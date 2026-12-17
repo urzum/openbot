@@ -18,12 +18,12 @@ import type { AgentProfile } from "../../data";
 
 export type CrmAgent = Pick<AgentProfile, "id" | "name" | "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl">;
 
-export type CrmTab = "customers" | "payments";
+export type CrmTab = "kanban" | "customers" | "payments";
 export type CrmPayView = "upcoming" | "late" | "history" | "all";
 export type CrmPayState = "paid" | "late" | "upcoming";
 export type CrmFilterField = "status" | "payment" | "tags" | "method" | "plan" | "owner";
 
-export const CRM_TABS = ["customers", "payments"] as const satisfies readonly CrmTab[];
+export const CRM_TABS = ["kanban", "customers", "payments"] as const satisfies readonly CrmTab[];
 export const CRM_PAY_VIEWS = ["upcoming", "late", "history", "all"] as const satisfies readonly CrmPayView[];
 const FILTER_FIELDS = ["status", "payment", "tags", "method", "plan", "owner"] as const satisfies CrmFilterField[];
 
@@ -73,7 +73,7 @@ const DEFAULT_HIDDEN_CUSTOMER_COLUMNS = ["phone", "billingEmail", "taxId", "addr
 
 export function defaultCrmLayout(): CrmLayout {
   return {
-    tab: "customers",
+    tab: "kanban",
     pay: "upcoming",
     customers: {
       sort: { column: "next", descending: false },

@@ -221,3 +221,78 @@
   justify-content: flex-end;
   gap: var(--openbot-space-2);
 }
+
+.kanban-embedded {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.kanban-dialog.ui-confirm-dialog.kanban-dialog-wide {
+  width: min(720px, 100%);
+}
+
+.kanban-phase-chips,
+.kanban-link-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-1);
+}
+
+.kanban-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--openbot-space-3);
+}
+
+.kanban-contact {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--openbot-space-1) var(--openbot-space-3);
+  margin: 0;
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-sm);
+  font-size: var(--openbot-text-sm);
+}
+
+.kanban-contact dt {
+  color: var(--openbot-text-muted);
+}
+
+.kanban-contact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.kanban-contact dd[data-empty] {
+  color: var(--openbot-text-muted);
+}
+
+.kanban-step-text {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.kanban-step-text[data-done] {
+  color: var(--openbot-text-muted);
+  text-decoration: line-through;
+}
+
+.kanban-link-open {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.kanban-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-1) var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}

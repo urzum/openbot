@@ -1,12 +1,15 @@
 import {
   KANBAN_LIMITS,
+  KANBAN_LINK_KINDS,
   KANBAN_TONES,
   type Kanban,
   type KanbanApplyResult,
   type KanbanChange,
+  type KanbanLinkKind,
   type KanbanSnapshot,
   type KanbanTone,
 } from "@openbot/contracts/ipc";
+import type { AppTextKey } from "@openbot/i18n";
 import {
   Badge,
   Button,
@@ -33,12 +36,18 @@ import {
   KANBAN_TONE_BADGE,
   KANBAN_TONE_TEXT,
   type KanbanAgent,
+  type KanbanCustomer,
+  moneyInput,
+  parseMoney,
   uniqueName,
+  webUrl,
 } from "./kanban-model";
 
 export interface KanbanViewProps {
   data: KanbanSnapshot | undefined;
   agents: readonly KanbanAgent[];
+  customers?: readonly KanbanCustomer[] | undefined;
+  openUrl?: ((url: string) => void) | undefined;
   apply: (change: KanbanChange) => Promise<KanbanApplyResult | null>;
 }
 
@@ -75,12 +84,17 @@ function ToneSelect(props: { value: KanbanTone; label: string; onChange: (tone: 
   );
 }
 
-function DialogFrame(props: { title: string; onClose: () => void; children: JSX.Element }) {
+function DialogFrame(props: { title: string; wide?: boolean; onClose: () => void; children: JSX.Element }) {
   return (
     <Dialog.Root open onOpenChange={(open: boolean) => !open && props.onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay class="ui-confirm-dialog-overlay">
-          <Dialog.Content as="section" class="ui-confirm-dialog kanban-dialog">
+          <Dialog.Content
+            as="section"
+            class={
+              props.wide ? "ui-confirm-dialog kanban-dialog kanban-dialog-wide" : "ui-confirm-dialog kanban-dialog"
+            }
+          >
             <div class="kanban-dialog-body">
               <Dialog.Title class="kanban-dialog-title">{props.title}</Dialog.Title>
               {props.children}
@@ -329,11 +343,54 @@ function SettingsDialog(props: {
   );
 }
 
+function CustomerInfo(props: { customer: KanbanCustomer }) {
+  const { t } = useText();
+  const rows = (): [string, string][] => [
+    [t("kanban.card.contactName"), props.customer.contactName],
+    [t("kanban.card.contactEmail"), props.customer.contactEmail],
+    [t("kanban.card.contactPhone"), props.customer.phone],
+    [t("kanban.card.taxId"), props.customer.taxId],
+    [t("kanban.card.address"), props.customer.address],
+  ];
+  return (
+    <dl class="kanban-contact">
+      <For each={rows()}>
+        {([label, value]) => (
+          <>
+            <dt>{label}</dt>
+            <dd data-empty={value === "" ? "" : undefined}>{value === "" ? t("kanban.card.contactEmpty") : value}</dd>
+          </>
+        )}
+      </For>
+    </dl>
+  );
+}
+
+interface StepDraft {
+  text: string;
+  done: boolean;
+}
+
+interface LinkDraft {
+  kind: KanbanLinkKind;
+  title: string;
+  url: string;
+}
+
+const LINK_TAB_TEXT = {
+  agenda: "kanban.links.agenda",
+  conversation: "kanban.links.conversation",
+  document: "kanban.links.document",
+  other: "kanban.links.other",
+} as const satisfies Record<KanbanLinkKind, AppTextKey>;
+
 function CardDialog(props: {
   board: Kanban;
   cardId: string | null;
   phaseId: string;
+  customers: readonly KanbanCustomer[];
   apply: KanbanViewProps["apply"];
+  openUrl: ((url: string) => void) | undefined;
   onClose: () => void;
 }) {
   const { t } = useText();
@@ -342,17 +399,61 @@ function CardDialog(props: {
   const [notes, setNotes] = createSignal(card()?.notes ?? "");
   const [phaseId, setPhaseId] = createSignal(card()?.phaseId ?? props.phaseId);
   const [tagIds, setTagIds] = createSignal<readonly string[]>(card()?.tagIds ?? []);
+  const [customerId, setCustomerId] = createSignal(card()?.customerId ?? "");
+  const [value, setValue] = createSignal(moneyInput(card()?.valueMinor ?? null));
+  const [startsOn, setStartsOn] = createSignal(card()?.startsOn ?? "");
+  const [closesOn, setClosesOn] = createSignal(card()?.closesOn ?? "");
+  const [steps, setSteps] = createSignal<readonly StepDraft[]>(
+    (card()?.steps ?? []).map((step) => ({ text: step.text, done: step.done })),
+  );
+  const [newStep, setNewStep] = createSignal("");
+  const [links, setLinks] = createSignal<readonly LinkDraft[]>(
+    (card()?.links ?? []).map((link) => ({ kind: link.kind, title: link.title, url: link.url })),
+  );
+  const [linkTab, setLinkTab] = createSignal<KanbanLinkKind>("agenda");
+  const [linkTitle, setLinkTitle] = createSignal("");
+  const [linkUrl, setLinkUrl] = createSignal("");
   const [busy, setBusy] = createSignal(false);
-  const valid = () => title().trim() !== "" && !busy();
+  const money = () => parseMoney(value());
+  const valid = () => title().trim() !== "" && money() !== undefined && !busy();
+  const customer = () => props.customers.find((item) => item.id === customerId());
+  const customerLabel = () => customer()?.name ?? card()?.customerName ?? "";
   const toggle = (tagId: string, on: boolean) =>
     setTagIds((current) =>
       on ? [...current.filter((id) => id !== tagId), tagId] : current.filter((id) => id !== tagId),
     );
+  const addStep = () => {
+    const text = newStep().trim();
+    if (text === "") return;
+    setSteps((current) => [...current, { text, done: false }]);
+    setNewStep("");
+  };
+  const addLink = () => {
+    const url = linkUrl().trim();
+    if (url === "") return;
+    setLinks((current) => [...current, { kind: linkTab(), title: linkTitle().trim(), url }]);
+    setLinkTitle("");
+    setLinkUrl("");
+  };
   const save = async () => {
     if (!valid()) return;
     setBusy(true);
     try {
       const existing = card();
+      const pendingStep = newStep().trim();
+      const pendingUrl = linkUrl().trim();
+      const stepList = pendingStep === "" ? steps() : [...steps(), { text: pendingStep, done: false }];
+      const linkList =
+        pendingUrl === "" ? links() : [...links(), { kind: linkTab(), title: linkTitle().trim(), url: pendingUrl }];
+      const details = {
+        customerId: customerId() === "" ? null : customerId(),
+        customerName: customerId() === "" ? "" : customerLabel(),
+        valueMinor: money() ?? null,
+        startsOn: startsOn() === "" ? null : startsOn(),
+        closesOn: closesOn() === "" ? null : closesOn(),
+        steps: stepList.map((step) => ({ text: step.text, done: step.done })),
+        links: linkList.map((link) => ({ kind: link.kind, title: link.title, url: link.url })),
+      };
       if (existing === undefined) {
         await props.apply({
           kind: "card-create",
@@ -360,6 +461,7 @@ function CardDialog(props: {
           title: title().trim(),
           notes: notes(),
           tagIds: [...tagIds()],
+          ...details,
         });
       } else {
         await props.apply({
@@ -368,6 +470,7 @@ function CardDialog(props: {
           title: title().trim(),
           notes: notes(),
           tagIds: [...tagIds()],
+          ...details,
         });
         if (existing.phaseId !== phaseId())
           await props.apply({
@@ -382,8 +485,14 @@ function CardDialog(props: {
       setBusy(false);
     }
   };
+  const visibleLinks = () => links().flatMap((link, index) => (link.kind === linkTab() ? [{ link, index }] : []));
+  const countOf = (kind: KanbanLinkKind) => links().filter((link) => link.kind === kind).length;
   return (
-    <DialogFrame title={card() === undefined ? t("kanban.card.new") : t("kanban.card.edit")} onClose={props.onClose}>
+    <DialogFrame
+      wide
+      title={card() === undefined ? t("kanban.card.new") : t("kanban.card.edit")}
+      onClose={props.onClose}
+    >
       <form
         class="kanban-form"
         onSubmit={(event) => {
@@ -399,13 +508,184 @@ function CardDialog(props: {
             ref={(element: HTMLInputElement) => requestAnimationFrame(() => element.focus())}
           />
         </Field>
+        <div class="kanban-phase-chips">
+          <For each={props.board.phases}>
+            {(phase) => (
+              <Button
+                type="button"
+                size="sm"
+                variant={phaseId() === phase.id ? "secondary" : "ghost"}
+                aria-pressed={phaseId() === phase.id ? "true" : "false"}
+                onClick={() => setPhaseId(phase.id)}
+              >
+                {phase.name}
+              </Button>
+            )}
+          </For>
+        </div>
+        <Field label={t("kanban.card.customer")}>
+          <NativeSelect value={customerId()} onChange={(event) => setCustomerId(event.currentTarget.value)}>
+            <option value="">{t("kanban.card.customerNone")}</option>
+            <Show when={customerId() !== "" && customer() === undefined}>
+              <option value={customerId()}>{t("kanban.card.customerMissing", { name: customerLabel() })}</option>
+            </Show>
+            <For each={props.customers}>{(item) => <option value={item.id}>{item.name}</option>}</For>
+          </NativeSelect>
+        </Field>
+        <Show when={props.customers.length === 0}>
+          <p class="kanban-muted">{t("kanban.card.customerHint")}</p>
+        </Show>
+        <Show when={customer()}>{(selected) => <CustomerInfo customer={selected()} />}</Show>
+        <div class="kanban-grid">
+          <Field label={t("kanban.card.value")}>
+            <Input
+              inputmode="decimal"
+              placeholder={t("kanban.card.valuePlaceholder")}
+              value={value()}
+              invalid={money() === undefined}
+              onValueChange={setValue}
+            />
+          </Field>
+          <Field label={t("kanban.card.startsOn")}>
+            <Input type="date" value={startsOn()} onValueChange={setStartsOn} />
+          </Field>
+          <Field label={t("kanban.card.closesOn")}>
+            <Input type="date" value={closesOn()} onValueChange={setClosesOn} />
+          </Field>
+        </div>
+        <section class="kanban-section">
+          <h3 class="kanban-section-title">
+            {t("kanban.steps.title")}
+            <Show when={steps().length > 0}>
+              <span class="kanban-muted">
+                {" · "}
+                {t("kanban.steps.progress", {
+                  done: steps().filter((step) => step.done).length,
+                  total: steps().length,
+                })}
+              </span>
+            </Show>
+          </h3>
+          <For each={steps()}>
+            {(step, index) => (
+              <div class="kanban-row">
+                <Checkbox
+                  aria-label={t("kanban.steps.done", { text: step.text })}
+                  checked={step.done}
+                  onChange={(event) => {
+                    const done = event.currentTarget.checked;
+                    setSteps((current) => current.map((item, at) => (at === index() ? { ...item, done } : item)));
+                  }}
+                />
+                <span class="kanban-step-text" data-done={step.done ? "" : undefined}>
+                  {step.text}
+                </span>
+                <IconButton
+                  label={t("kanban.steps.remove", { text: step.text })}
+                  variant="destructive-ghost"
+                  onClick={() => setSteps((current) => current.filter((_, at) => at !== index()))}
+                >
+                  <Trash2 />
+                </IconButton>
+              </div>
+            )}
+          </For>
+          <div class="kanban-row">
+            <Input
+              size="sm"
+              aria-label={t("kanban.steps.add")}
+              placeholder={t("kanban.steps.new")}
+              maxlength={KANBAN_LIMITS.stepText}
+              value={newStep()}
+              onValueChange={setNewStep}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                addStep();
+              }}
+            />
+            <Button type="button" variant="outline" size="sm" disabled={newStep().trim() === ""} onClick={addStep}>
+              <Plus />
+              {t("kanban.steps.add")}
+            </Button>
+          </div>
+        </section>
+        <section class="kanban-section">
+          <h3 class="kanban-section-title">{t("kanban.links.title")}</h3>
+          <div class="kanban-link-tabs">
+            <For each={KANBAN_LINK_KINDS}>
+              {(kind) => (
+                <Button
+                  type="button"
+                  size="sm"
+                  aria-pressed={linkTab() === kind ? "true" : "false"}
+                  variant={linkTab() === kind ? "secondary" : "ghost"}
+                  onClick={() => setLinkTab(kind)}
+                >
+                  {t(LINK_TAB_TEXT[kind])} {countOf(kind)}
+                </Button>
+              )}
+            </For>
+          </div>
+          <For each={visibleLinks()} fallback={<p class="kanban-muted">{t("kanban.links.empty")}</p>}>
+            {(entry) => (
+              <div class="kanban-row">
+                <Show
+                  when={props.openUrl !== undefined && webUrl(entry.link.url) !== null}
+                  fallback={<span class="kanban-step-text">{entry.link.title || entry.link.url}</span>}
+                >
+                  <Button
+                    type="button"
+                    variant="link"
+                    class="kanban-link-open"
+                    onClick={() => {
+                      const url = webUrl(entry.link.url);
+                      if (url !== null) props.openUrl?.(url);
+                    }}
+                  >
+                    {entry.link.title || entry.link.url}
+                  </Button>
+                </Show>
+                <IconButton
+                  label={t("kanban.links.remove", { title: entry.link.title || entry.link.url })}
+                  variant="destructive-ghost"
+                  onClick={() => setLinks((current) => current.filter((_, at) => at !== entry.index))}
+                >
+                  <Trash2 />
+                </IconButton>
+              </div>
+            )}
+          </For>
+          <div class="kanban-row">
+            <Input
+              size="sm"
+              aria-label={t("kanban.links.titleField")}
+              placeholder={t("kanban.links.titleField")}
+              maxlength={KANBAN_LIMITS.name}
+              value={linkTitle()}
+              onValueChange={setLinkTitle}
+            />
+            <Input
+              size="sm"
+              aria-label={t("kanban.links.url")}
+              placeholder={t("kanban.links.url")}
+              maxlength={KANBAN_LIMITS.url}
+              value={linkUrl()}
+              onValueChange={setLinkUrl}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                addLink();
+              }}
+            />
+            <Button type="button" variant="outline" size="sm" disabled={linkUrl().trim() === ""} onClick={addLink}>
+              <Plus />
+              {t("kanban.links.add")}
+            </Button>
+          </div>
+        </section>
         <Field label={t("kanban.card.notes")}>
           <Textarea rows={5} value={notes()} maxlength={KANBAN_LIMITS.notes} onValueChange={setNotes} />
-        </Field>
-        <Field label={t("kanban.card.phase")}>
-          <NativeSelect value={phaseId()} onChange={(event) => setPhaseId(event.currentTarget.value)}>
-            <For each={props.board.phases}>{(phase) => <option value={phase.id}>{phase.name}</option>}</For>
-          </NativeSelect>
         </Field>
         <div class="kanban-tag-picker">
           <span class="kanban-section-title">{t("kanban.card.tags")}</span>
@@ -557,6 +837,19 @@ function Column(props: {
                 onClick={() => props.onOpenCard(card.id)}
               >
                 <span class="kanban-card-title">{card.title}</span>
+                <Show when={card.customerName !== "" || card.valueMinor !== null || card.closesOn !== null}>
+                  <span class="kanban-card-meta">
+                    <Show when={card.customerName !== ""}>
+                      <span>{card.customerName}</span>
+                    </Show>
+                    <Show when={card.valueMinor !== null}>
+                      <span>{t("kanban.card.valueShort", { amount: moneyInput(card.valueMinor) })}</span>
+                    </Show>
+                    <Show when={card.closesOn}>
+                      {(date) => <span>{t("kanban.card.closes", { date: date() })}</span>}
+                    </Show>
+                  </span>
+                </Show>
                 <Show when={card.tagIds.length > 0}>
                   <span class="kanban-card-tags">
                     <For each={card.tagIds}>
@@ -725,6 +1018,8 @@ export function KanbanView(props: KanbanViewProps) {
                         board={current()}
                         cardId={card().cardId}
                         phaseId={card().phaseId}
+                        customers={props.customers ?? []}
+                        openUrl={props.openUrl}
                         apply={props.apply}
                         onClose={() => setDialog(null)}
                       />

@@ -7,6 +7,11 @@ export const KANBAN_LIMITS = {
   tags: 100,
   cards: 5_000,
   cardTags: 30,
+  steps: 50,
+  links: 50,
+  stepText: 500,
+  url: 2_000,
+  valueMinor: 100_000_000_000,
   name: 120,
   description: 1_000,
   notes: 8_000,
@@ -29,7 +34,33 @@ export interface KanbanTag {
   tone: KanbanTone;
 }
 
-export interface KanbanCard {
+export const KANBAN_LINK_KINDS = ["agenda", "conversation", "document", "other"] as const;
+export type KanbanLinkKind = (typeof KANBAN_LINK_KINDS)[number];
+
+export interface KanbanStep {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface KanbanLink {
+  id: string;
+  kind: KanbanLinkKind;
+  title: string;
+  url: string;
+}
+
+export interface KanbanCardDetails {
+  customerId: string | null;
+  customerName: string;
+  valueMinor: number | null;
+  startsOn: string | null;
+  closesOn: string | null;
+  steps: KanbanStep[];
+  links: KanbanLink[];
+}
+
+export interface KanbanCard extends KanbanCardDetails {
   id: string;
   phaseId: string;
   title: string;
@@ -54,6 +85,27 @@ export interface KanbanSnapshot {
   kanbans: Kanban[];
 }
 
+export interface KanbanStepInput {
+  text: string;
+  done: boolean;
+}
+
+export interface KanbanLinkInput {
+  kind: KanbanLinkKind;
+  title: string;
+  url: string;
+}
+
+export interface KanbanCardEdit {
+  customerId?: string | null;
+  customerName?: string;
+  valueMinor?: number | null;
+  startsOn?: string | null;
+  closesOn?: string | null;
+  steps?: KanbanStepInput[];
+  links?: KanbanLinkInput[];
+}
+
 export type KanbanChange =
   | { kind: "kanban-create"; name: string; description?: string; phases: string[] }
   | { kind: "kanban-update"; kanbanId: string; name?: string; description?: string; agentId?: string | null }
@@ -65,8 +117,8 @@ export type KanbanChange =
   | { kind: "tag-create"; kanbanId: string; name: string; tone?: KanbanTone }
   | { kind: "tag-update"; tagId: string; name?: string; tone?: KanbanTone }
   | { kind: "tag-delete"; tagId: string }
-  | { kind: "card-create"; phaseId: string; title: string; notes?: string; tagIds?: string[] }
-  | { kind: "card-update"; cardId: string; title?: string; notes?: string; tagIds?: string[] }
+  | ({ kind: "card-create"; phaseId: string; title: string; notes?: string; tagIds?: string[] } & KanbanCardEdit)
+  | ({ kind: "card-update"; cardId: string; title?: string; notes?: string; tagIds?: string[] } & KanbanCardEdit)
   | { kind: "card-move"; cardId: string; phaseId: string; index: number }
   | { kind: "card-delete"; cardId: string };
 
@@ -96,6 +148,71 @@ function isIdList(value: unknown, maximum: number): value is string[] {
 
 function isPosition(value: unknown): value is number {
   return integerInRange(value, 0, KANBAN_LIMITS.position);
+}
+
+const CARD_EDIT_KEYS = ["customerId", "customerName", "valueMinor", "startsOn", "closesOn", "steps", "links"] as const;
+
+function isNullable(value: unknown, test: (item: unknown) => boolean): boolean {
+  return value === undefined || value === null || test(value);
+}
+
+function isDay(value: unknown): boolean {
+  if (!isString(value) || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
+function isStepText(value: unknown): boolean {
+  return isBoundedString(value, KANBAN_LIMITS.stepText);
+}
+
+function isLinkUrl(value: unknown): boolean {
+  return isBoundedString(value, KANBAN_LIMITS.url);
+}
+
+function isLinkKind(value: unknown): boolean {
+  return isOneOf(KANBAN_LINK_KINDS, value);
+}
+
+function isMinor(value: unknown): boolean {
+  return integerInRange(value, 0, KANBAN_LIMITS.valueMinor);
+}
+
+function isStepInput(value: unknown): boolean {
+  return (
+    isDynamicRecord(value) &&
+    hasOnly(value, ["text", "done"]) &&
+    isStepText(value.text) &&
+    typeof value.done === "boolean"
+  );
+}
+
+function isLinkInput(value: unknown): boolean {
+  return (
+    isDynamicRecord(value) &&
+    hasOnly(value, ["kind", "title", "url"]) &&
+    isLinkKind(value.kind) &&
+    isBoundedString(value.title, KANBAN_LIMITS.name) &&
+    isLinkUrl(value.url)
+  );
+}
+
+function isCardEdit(value: DynamicRecord): boolean {
+  return (
+    isOptional(value.customerId, (item) => item === null || isIdentifier(item)) &&
+    isOptional(value.customerName, (item) => isBoundedString(item, KANBAN_LIMITS.name)) &&
+    isNullable(value.valueMinor, isMinor) &&
+    isNullable(value.startsOn, isDay) &&
+    isNullable(value.closesOn, isDay) &&
+    isOptional(
+      value.steps,
+      (items) => Array.isArray(items) && items.length <= KANBAN_LIMITS.steps && items.every(isStepInput),
+    ) &&
+    isOptional(
+      value.links,
+      (items) => Array.isArray(items) && items.length <= KANBAN_LIMITS.links && items.every(isLinkInput),
+    )
+  );
 }
 
 const isDescription = (value: unknown) => isBoundedString(value, KANBAN_LIMITS.description);
@@ -163,7 +280,8 @@ export function isKanbanChange(value: unknown): value is KanbanChange {
       return hasOnly(value, ["kind", "tagId"]) && isIdentifier(value.tagId);
     case "card-create":
       return (
-        hasOnly(value, ["kind", "phaseId", "title", "notes", "tagIds"]) &&
+        hasOnly(value, ["kind", "phaseId", "title", "notes", "tagIds", ...CARD_EDIT_KEYS]) &&
+        isCardEdit(value) &&
         isIdentifier(value.phaseId) &&
         isName(value.title) &&
         isOptional(value.notes, isNotes) &&
@@ -171,7 +289,8 @@ export function isKanbanChange(value: unknown): value is KanbanChange {
       );
     case "card-update":
       return (
-        hasOnly(value, ["kind", "cardId", "title", "notes", "tagIds"]) &&
+        hasOnly(value, ["kind", "cardId", "title", "notes", "tagIds", ...CARD_EDIT_KEYS]) &&
+        isCardEdit(value) &&
         isIdentifier(value.cardId) &&
         isOptional(value.title, isName) &&
         isOptional(value.notes, isNotes) &&
@@ -195,6 +314,20 @@ function isNamedTone(value: unknown): boolean {
   return isDynamicRecord(value) && isIdentifier(value.id) && isName(value.name) && isTone(value.tone);
 }
 
+function isStep(value: unknown): boolean {
+  return isDynamicRecord(value) && isIdentifier(value.id) && isStepText(value.text) && typeof value.done === "boolean";
+}
+
+function isLink(value: unknown): boolean {
+  return (
+    isDynamicRecord(value) &&
+    isIdentifier(value.id) &&
+    isLinkKind(value.kind) &&
+    isBoundedString(value.title, KANBAN_LIMITS.name) &&
+    isLinkUrl(value.url)
+  );
+}
+
 function isKanbanCard(value: unknown): value is KanbanCard {
   return (
     isDynamicRecord(value) &&
@@ -203,6 +336,17 @@ function isKanbanCard(value: unknown): value is KanbanCard {
     isName(value.title) &&
     isNotes(value.notes) &&
     isIdList(value.tagIds, KANBAN_LIMITS.cardTags) &&
+    (value.customerId === null || isIdentifier(value.customerId)) &&
+    isBoundedString(value.customerName, KANBAN_LIMITS.name) &&
+    (value.valueMinor === null || isMinor(value.valueMinor)) &&
+    (value.startsOn === null || isDay(value.startsOn)) &&
+    (value.closesOn === null || isDay(value.closesOn)) &&
+    Array.isArray(value.steps) &&
+    value.steps.length <= KANBAN_LIMITS.steps &&
+    value.steps.every(isStep) &&
+    Array.isArray(value.links) &&
+    value.links.length <= KANBAN_LIMITS.links &&
+    value.links.every(isLink) &&
     isBoundedString(value.createdAt, 64) &&
     isBoundedString(value.updatedAt, 64)
   );
