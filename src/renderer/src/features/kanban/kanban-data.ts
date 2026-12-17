@@ -93,7 +93,7 @@ export function createKanbanData(serverId: string): KanbanData {
           kind: "customer-create",
           customer: {
             name: draft.name.trim(),
-            currency: "BRL",
+            currency: draft.currency,
             ...text,
             ...(draft.ownerAgentId === "" ? {} : { ownerAgentId: draft.ownerAgentId }),
           },
@@ -107,6 +107,7 @@ export function createKanbanData(serverId: string): KanbanData {
         patch: {
           name: draft.name.trim(),
           ...text,
+          currency: draft.currency,
           ownerAgentId: draft.ownerAgentId === "" ? null : draft.ownerAgentId,
         },
         baseRevision: draft.revision,

@@ -551,6 +551,22 @@ function CustomerFields(props: {
       <Field label={t("kanban.card.address")}>
         <Input value={props.draft.address} maxlength={500} onValueChange={(address) => props.onChange({ address })} />
       </Field>
+      <Field label={t("kanban.card.currency")}>
+        <NativeSelect
+          value={props.draft.currency}
+          onChange={(event) => props.onChange({ currency: event.currentTarget.value })}
+        >
+          <For
+            each={
+              KANBAN_CURRENCIES.includes(props.draft.currency)
+                ? KANBAN_CURRENCIES
+                : [props.draft.currency, ...KANBAN_CURRENCIES]
+            }
+          >
+            {(code) => <option value={code}>{code}</option>}
+          </For>
+        </NativeSelect>
+      </Field>
       <Field label={t("kanban.card.owner")}>
         <AgentSelect
           agents={props.agents}
@@ -581,6 +597,7 @@ const emptyDraft = (): KanbanCustomerDraft => ({
   taxId: "",
   address: "",
   ownerAgentId: "",
+  currency: "BRL",
 });
 
 const draftOf = (customer: KanbanCustomer): KanbanCustomerDraft => ({
@@ -593,6 +610,7 @@ const draftOf = (customer: KanbanCustomer): KanbanCustomerDraft => ({
   taxId: maskTaxId(customer.taxId, taxKindOf(customer.taxId)),
   address: customer.address,
   ownerAgentId: customer.ownerAgentId ?? "",
+  currency: customer.currency,
 });
 
 const sameCustomer = (draft: KanbanCustomerDraft, customer: KanbanCustomer): boolean =>
@@ -602,7 +620,8 @@ const sameCustomer = (draft: KanbanCustomerDraft, customer: KanbanCustomer): boo
   draft.phone.trim() === customer.phone &&
   sameTaxId(draft.taxId, customer.taxId) &&
   draft.address.trim() === customer.address &&
-  draft.ownerAgentId === (customer.ownerAgentId ?? "");
+  draft.ownerAgentId === (customer.ownerAgentId ?? "") &&
+  draft.currency === customer.currency;
 
 interface LinkDraft {
   kind: KanbanLinkKind;

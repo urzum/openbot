@@ -108,6 +108,7 @@ export const messages = {
   "kanban.card.companyEdit": "Editar",
   "kanban.card.companyHide": "Recolher",
   "kanban.board.currency": "Moeda do quadro",
+  "kanban.card.currency": "Moeda",
   "kanban.card.owner": "Responsável",
   "kanban.card.ownerNone": "Sem responsável",
   "kanban.cpf.invalid": "O CPF precisa ter 11 dígitos válidos (tem {count}).",

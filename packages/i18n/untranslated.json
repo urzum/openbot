@@ -3308,6 +3308,7 @@
   "kanban.card.taxId": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "th", "tr", "zh"],
   "kanban.card.address": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "th", "tr", "zh"],
   "kanban.board.currency": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "th", "tr", "zh"],
+  "kanban.card.currency": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "th", "tr", "zh"],
   "kanban.card.value": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "th", "tr", "zh"],
   "kanban.card.valuePlaceholder": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "th", "tr", "zh"],
   "kanban.card.startsOn": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "th", "tr", "zh"],

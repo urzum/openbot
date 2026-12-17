@@ -107,6 +107,7 @@ export const messages = defineMessages("kanban", {
   "kanban.card.companyEdit": "Edit",
   "kanban.card.companyHide": "Collapse",
   "kanban.board.currency": "Board currency",
+  "kanban.card.currency": "Currency",
   "kanban.card.owner": "Owner",
   "kanban.card.ownerNone": "No owner",
   "kanban.cpf.invalid": "The CPF needs 11 valid digits (it has {count}).",

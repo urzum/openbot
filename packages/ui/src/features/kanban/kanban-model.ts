@@ -138,6 +138,7 @@ export interface KanbanCustomerDraft {
   taxId: string;
   address: string;
   ownerAgentId: string;
+  currency: string;
 }
 
 export interface KanbanCompany {
