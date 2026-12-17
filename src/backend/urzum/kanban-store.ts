@@ -60,6 +60,11 @@ CREATE TABLE IF NOT EXISTS kanban_cards (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS kanban_cards_phase ON kanban_cards(phase_id, position);
+CREATE TABLE IF NOT EXISTS kanban_card_crm_tags (
+  card_id TEXT NOT NULL REFERENCES kanban_cards(id) ON DELETE CASCADE,
+  tag_id TEXT NOT NULL,
+  PRIMARY KEY (card_id, tag_id)
+);
 CREATE TABLE IF NOT EXISTS kanban_card_tags (
   card_id TEXT NOT NULL REFERENCES kanban_cards(id) ON DELETE CASCADE,
   tag_id TEXT NOT NULL REFERENCES kanban_tags(id) ON DELETE CASCADE,
@@ -68,6 +73,7 @@ CREATE TABLE IF NOT EXISTS kanban_card_tags (
 `;
 
 const CARD_COLUMNS: readonly (readonly [string, string])[] = [
+  ["currency", "TEXT NOT NULL DEFAULT 'BRL'"],
   ["number", "TEXT NOT NULL DEFAULT ''"],
   ["customer_id", "TEXT"],
   ["customer_name", "TEXT NOT NULL DEFAULT ''"],
@@ -178,7 +184,7 @@ export class KanbanStore {
     const phases = rows("SELECT * FROM kanban_phases ORDER BY position");
     const tags = rows("SELECT * FROM kanban_tags ORDER BY position");
     const cards = rows("SELECT * FROM kanban_cards ORDER BY position");
-    const cardTags = rows("SELECT * FROM kanban_card_tags");
+    const cardTags = rows("SELECT * FROM kanban_card_crm_tags");
     const tagIdsByCard = new Map<string, string[]>();
     for (const row of cardTags) {
       const list = tagIdsByCard.get(text(row, "card_id")) ?? [];
@@ -202,6 +208,7 @@ export class KanbanStore {
           notes: text(row, "notes"),
           tagIds: tagIdsByCard.get(text(row, "id")) ?? [],
           number: text(row, "number"),
+          currency: text(row, "currency") || "BRL",
           customerId: nullableText(row, "customer_id"),
           customerName: text(row, "customer_name"),
           valueMinor: typeof row.value_minor === "number" ? row.value_minor : null,
@@ -326,16 +333,13 @@ export class KanbanStore {
     });
   }
 
-  #checkTags(boardId: string, tagIds: readonly string[]): string[] {
-    const unique = [...new Set(tagIds)];
-    for (const tagId of unique) {
-      const tag = this.#tag(tagId);
-      if (text(tag, "board_id") !== boardId) fail("refused", "error.kanban.otherBoard");
-    }
-    return unique;
+  #uniqueTags(tagIds: readonly string[]): string[] {
+    return [...new Set(tagIds)];
   }
 
   #applyDetails(cardId: string, edit: KanbanCardEdit): void {
+    if (edit.currency !== undefined)
+      this.#exec("UPDATE kanban_cards SET currency = ? WHERE id = ?", edit.currency, cardId);
     if (edit.number !== undefined)
       this.#exec("UPDATE kanban_cards SET number = ? WHERE id = ?", edit.number.trim(), cardId);
     if (edit.customerId !== undefined) {
@@ -376,9 +380,9 @@ export class KanbanStore {
   }
 
   #setCardTags(cardId: string, tagIds: readonly string[]): void {
-    this.#exec("DELETE FROM kanban_card_tags WHERE card_id = ?", cardId);
+    this.#exec("DELETE FROM kanban_card_crm_tags WHERE card_id = ?", cardId);
     for (const tagId of tagIds)
-      this.#exec("INSERT INTO kanban_card_tags (card_id, tag_id) VALUES (?, ?)", cardId, tagId);
+      this.#exec("INSERT INTO kanban_card_crm_tags (card_id, tag_id) VALUES (?, ?)", cardId, tagId);
   }
 
   #run(change: KanbanChange): KanbanApplyResult {
@@ -503,7 +507,7 @@ export class KanbanStore {
         const boardId = text(phase, "board_id");
         if (this.#count("SELECT COUNT(*) FROM kanban_cards WHERE board_id = ?", boardId) >= KANBAN_LIMITS.cards)
           fail("refused", "error.kanban.limit");
-        const tagIds = this.#checkTags(boardId, change.tagIds ?? []);
+        const tagIds = this.#uniqueTags(change.tagIds ?? []);
         const id = randomUUID();
         const stamp = this.#stamp();
         const position = this.#count("SELECT COUNT(*) FROM kanban_cards WHERE phase_id = ?", change.phaseId);
@@ -523,13 +527,12 @@ export class KanbanStore {
         return { id };
       }
       case "card-update": {
-        const card = this.#card(change.cardId);
+        this.#card(change.cardId);
         if (change.title !== undefined)
           this.#exec("UPDATE kanban_cards SET title = ? WHERE id = ?", change.title.trim(), change.cardId);
         if (change.notes !== undefined)
           this.#exec("UPDATE kanban_cards SET notes = ? WHERE id = ?", change.notes, change.cardId);
-        if (change.tagIds !== undefined)
-          this.#setCardTags(change.cardId, this.#checkTags(text(card, "board_id"), change.tagIds));
+        if (change.tagIds !== undefined) this.#setCardTags(change.cardId, this.#uniqueTags(change.tagIds));
         this.#applyDetails(change.cardId, change);
         this.#exec("UPDATE kanban_cards SET updated_at = ? WHERE id = ?", this.#stamp(), change.cardId);
         return { id: change.cardId };

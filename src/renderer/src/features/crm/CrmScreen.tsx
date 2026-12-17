@@ -11,6 +11,7 @@ export function CrmScreen(props: {
   agents: readonly CrmAgent[];
   connectors?: CrmConnectorsRequest | undefined;
   kanban?: (() => JSX.Element) | undefined;
+  kanbanBoards?: ((customerId: string) => readonly string[]) | undefined;
 }) {
   const crm = createCrmController(props.host, props.serverId);
   return (
@@ -28,6 +29,7 @@ export function CrmScreen(props: {
         onSelect={crm.onSelect}
         connectors={props.connectors}
         kanban={props.kanban}
+        kanbanBoards={props.kanbanBoards}
       />
     </div>
   );

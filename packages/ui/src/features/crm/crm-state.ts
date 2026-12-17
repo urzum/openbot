@@ -64,6 +64,7 @@ export interface CrmViewProps {
   onLoadPaid: () => void;
   onSelect: (customerId: string | null) => void;
   connectors?: CrmConnectorsRequest | undefined;
+  kanbanBoards?: ((customerId: string) => readonly string[]) | undefined;
 }
 
 interface ViewState {
@@ -110,6 +111,7 @@ export function createCrmView(props: CrmViewProps) {
     selected: () => props.selected,
     drawer: () => (props.drawer && props.drawer.customerId === props.selected ? props.drawer : null),
     customers: () => props.data.customers,
+    kanbanBoards: props.kanbanBoards,
     payments,
     statuses: () => overview()?.statuses ?? [],
     tags: () => overview()?.tags ?? [],

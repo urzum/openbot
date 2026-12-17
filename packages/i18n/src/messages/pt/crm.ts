@@ -80,6 +80,7 @@ export const messages = {
   "crm.column.tags": "Tags",
   "crm.column.lastPaid": "Último pagamento",
   "crm.column.paid": "Pago",
+  "crm.column.kanban": "Kanban",
   "crm.column.owner": "Responsável",
   "crm.column.invoice": "Fatura",
   "crm.column.due": "Vencimento",

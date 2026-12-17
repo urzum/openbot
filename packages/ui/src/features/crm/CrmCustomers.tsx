@@ -22,6 +22,7 @@ import {
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createMemo, For, Show } from "solid-js";
+import { Kanban } from "../../navigation-icons";
 import {
   AddFilter,
   type CustomerRow,
@@ -152,6 +153,7 @@ function useCustomerColumns(crm: CrmViewModel): SheetColumn<CustomerRow>[] {
         t("crm.customers.planText", { plan: plan.name, price: text.price(plan, row.customer.currency) }),
       ),
     );
+  const kanbanText = (row: CustomerRow) => (crm.kanbanBoards?.(row.customer.id) ?? []).join("; ");
   const lastPaid = (row: CustomerRow) => (row.customer.lastPaidAt ? localDateOf(row.customer.lastPaidAt) : null);
 
   return [
@@ -331,6 +333,25 @@ function useCustomerColumns(crm: CrmViewModel): SheetColumn<CustomerRow>[] {
       ),
       text: (row) => crm.tagLabels(row.customer.tagIds).join("; "),
     },
+    ...(crm.kanbanBoards === undefined
+      ? []
+      : [
+          {
+            id: "kanban",
+            label: t("crm.column.kanban"),
+            icon: Kanban,
+            width: 200,
+            sort: { kind: "text" as const, value: (row: CustomerRow) => kanbanText(row) || null },
+            cell: (row: CustomerRow) => (
+              <span class="crm-tags">
+                <For each={crm.kanbanBoards?.(row.customer.id) ?? []}>
+                  {(name) => <span class="crm-tag">{name}</span>}
+                </For>
+              </span>
+            ),
+            text: (row: CustomerRow) => kanbanText(row),
+          },
+        ]),
     {
       id: "lastPaid",
       field: "dates",

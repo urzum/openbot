@@ -209,12 +209,6 @@
   gap: var(--openbot-space-2);
 }
 
-.kanban-check {
-  display: flex;
-  align-items: center;
-  gap: var(--openbot-space-2);
-}
-
 .kanban-dialog-actions {
   display: flex;
   align-items: center;
@@ -273,13 +267,47 @@
   font-size: var(--openbot-text-sm);
 }
 
-.kanban-row-end {
-  align-items: flex-end;
+.kanban-pair {
+  display: flex;
+  gap: var(--openbot-space-2);
 }
 
-.kanban-row-end > :first-child {
+.kanban-pair > * {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 0;
+}
+
+.kanban-company-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+}
+
+.kanban-company-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.kanban-value {
+  display: flex;
+  gap: var(--openbot-space-2);
+}
+
+.kanban-value .ui-native-select {
+  width: 5.5rem;
+  flex: none;
+}
+
+.kanban-tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-1);
 }
 
 .kanban-contact-form {
@@ -320,4 +348,13 @@
 
 .kanban-step .kanban-step-text {
   min-width: 8rem;
+}
+
+.kanban-row-end {
+  align-items: flex-end;
+}
+
+.kanban-row-end > :first-child {
+  min-width: 0;
+  flex: 1;
 }

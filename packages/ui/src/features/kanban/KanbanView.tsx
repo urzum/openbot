@@ -16,16 +16,19 @@ import {
   Checkbox,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ConfirmDialog,
   Dialog,
   Field,
   IconButton,
   Input,
   NativeSelect,
+  Pencil,
   Plus,
   Settings,
   Textarea,
   Trash2,
+  X,
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
@@ -33,8 +36,10 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import {
   cnpjDigits,
   dropIndex,
+  formatMoney,
   isValidCnpj,
   isValidCpf,
+  KANBAN_CURRENCIES,
   KANBAN_DEFAULT_PHASE_TEXT,
   KANBAN_TONE_BADGE,
   KANBAN_TONE_TEXT,
@@ -42,6 +47,7 @@ import {
   type KanbanCnpjLookup,
   type KanbanCustomer,
   type KanbanCustomerDraft,
+  type KanbanTag,
   type KanbanTaxKind,
   maskTaxId,
   moneyInput,
@@ -56,6 +62,8 @@ export interface KanbanViewProps {
   data: KanbanSnapshot | undefined;
   agents: readonly KanbanAgent[];
   customers?: readonly KanbanCustomer[] | undefined;
+  tags?: readonly KanbanTag[] | undefined;
+  onCreateTag?: ((label: string) => Promise<string | null>) | undefined;
   openUrl?: ((url: string) => void) | undefined;
   onLookupCnpj?: ((cnpj: string) => Promise<KanbanCnpjLookup>) | undefined;
   onSaveCustomer?: ((draft: KanbanCustomerDraft) => Promise<string | null>) | undefined;
@@ -215,15 +223,6 @@ function SettingsDialog(props: {
         .findIndex((item) => item.id === phase.id);
       if (position !== index) changes.push({ kind: "phase-move", phaseId: phase.id, index });
     });
-    const keptTags = new Set(original.tags.map((tag) => tag.id));
-    for (const tag of current.tags) if (!keptTags.has(tag.id)) changes.push({ kind: "tag-delete", tagId: tag.id });
-    for (const tag of original.tags) {
-      const now = current.tags.find((item) => item.id === tag.id);
-      if (now === undefined)
-        changes.push({ kind: "tag-create", kanbanId: original.id, name: tag.name, tone: tag.tone });
-      else if (now.name !== tag.name || now.tone !== tag.tone)
-        changes.push({ kind: "tag-update", tagId: tag.id, name: tag.name, tone: tag.tone });
-    }
     try {
       for (const change of changes) await props.apply(change);
     } finally {
@@ -334,56 +333,6 @@ function SettingsDialog(props: {
           >
             <Plus />
             {t("kanban.phase.add")}
-          </Button>
-        </section>
-        <section class="kanban-section">
-          <h3 class="kanban-section-title">{t("kanban.tags.title")}</h3>
-          <For each={board().tags}>
-            {(tag) => (
-              <div class="kanban-row">
-                <Input
-                  size="sm"
-                  aria-label={t("kanban.tag.name")}
-                  defaultValue={tag.name}
-                  maxlength={KANBAN_LIMITS.name}
-                  onChange={(event) => {
-                    const next = event.currentTarget.value.trim();
-                    if (next !== "" && next !== tag.name) send({ kind: "tag-update", tagId: tag.id, name: next });
-                  }}
-                />
-                <ToneSelect
-                  value={tag.tone}
-                  label={t("kanban.tag.tone", { name: tag.name })}
-                  onChange={(tone) => send({ kind: "tag-update", tagId: tag.id, tone })}
-                />
-                <IconButton
-                  label={t("kanban.tag.remove", { name: tag.name })}
-                  variant="destructive-ghost"
-                  onClick={() => send({ kind: "tag-delete", tagId: tag.id })}
-                >
-                  <Trash2 />
-                </IconButton>
-              </div>
-            )}
-          </For>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={board().tags.length >= KANBAN_LIMITS.tags}
-            onClick={() =>
-              send({
-                kind: "tag-create",
-                kanbanId: board().id,
-                name: uniqueName(
-                  t("kanban.tag.newName"),
-                  board().tags.map((tag) => tag.name),
-                ),
-              })
-            }
-          >
-            <Plus />
-            {t("kanban.tag.add")}
           </Button>
         </section>
         <div class="kanban-dialog-actions">
@@ -595,11 +544,89 @@ const LINK_TAB_TEXT = {
   other: "kanban.links.other",
 } as const satisfies Record<KanbanLinkKind, AppTextKey>;
 
+function TagPicker(props: {
+  tags: readonly KanbanTag[];
+  selected: readonly string[];
+  onChange: (ids: readonly string[]) => void;
+  onCreate: ((label: string) => Promise<string | null>) | undefined;
+}) {
+  const { t } = useText();
+  const [text, setText] = createSignal("");
+  const chosen = () => props.selected.map((id) => props.tags.find((tag) => tag.id === id) ?? { id, label: id });
+  const query = () => text().trim().toLowerCase();
+  const available = () =>
+    props.tags.filter((tag) => !props.selected.includes(tag.id) && tag.label.toLowerCase().includes(query()));
+  const exact = () => props.tags.some((tag) => tag.label.toLowerCase() === query());
+  const add = (id: string) => {
+    props.onChange([...props.selected.filter((item) => item !== id), id]);
+    setText("");
+  };
+  const create = async () => {
+    const label = text().trim();
+    if (label === "" || props.onCreate === undefined) return;
+    const existing = props.tags.find((tag) => tag.label.toLowerCase() === label.toLowerCase());
+    const id = existing?.id ?? (await props.onCreate(label));
+    if (id !== null) add(id);
+  };
+  return (
+    <div class="kanban-tag-picker">
+      <span class="kanban-section-title">{t("kanban.card.tags")}</span>
+      <div class="kanban-tag-chips">
+        <For each={chosen()}>
+          {(tag) => (
+            <Badge variant="secondary">
+              {tag.label}
+              <IconButton
+                label={t("kanban.card.tagRemove", { name: tag.label })}
+                variant="ghost"
+                onClick={() => props.onChange(props.selected.filter((id) => id !== tag.id))}
+              >
+                <X />
+              </IconButton>
+            </Badge>
+          )}
+        </For>
+      </div>
+      <Input
+        size="sm"
+        aria-label={t("kanban.card.tagSearch")}
+        placeholder={t("kanban.card.tagSearch")}
+        value={text()}
+        maxlength={KANBAN_LIMITS.name}
+        onValueChange={setText}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          if (query() !== "") void create();
+        }}
+      />
+      <div class="kanban-tag-chips">
+        <For each={available()}>
+          {(tag) => (
+            <Button type="button" size="sm" variant="outline" onClick={() => add(tag.id)}>
+              <Plus />
+              {tag.label}
+            </Button>
+          )}
+        </For>
+        <Show when={query() !== "" && !exact() && props.onCreate !== undefined}>
+          <Button type="button" size="sm" variant="outline" onClick={() => void create()}>
+            <Plus />
+            {t("kanban.card.tagCreate", { name: text().trim() })}
+          </Button>
+        </Show>
+      </div>
+    </div>
+  );
+}
+
 function CardDialog(props: {
   board: Kanban;
   cardId: string | null;
   phaseId: string;
   customers: readonly KanbanCustomer[];
+  tags: readonly KanbanTag[];
+  onCreateTag: ((label: string) => Promise<string | null>) | undefined;
   agents: readonly KanbanAgent[];
   apply: KanbanViewProps["apply"];
   openUrl: ((url: string) => void) | undefined;
@@ -616,6 +643,9 @@ function CardDialog(props: {
   const [tagIds, setTagIds] = createSignal<readonly string[]>(card()?.tagIds ?? []);
   const [customerId, setCustomerId] = createSignal(card()?.customerId ?? "");
   const [value, setValue] = createSignal(moneyInput(card()?.valueMinor ?? null));
+  const [currency, setCurrency] = createSignal(card()?.currency ?? "BRL");
+  const [companyOpen, setCompanyOpen] = createSignal(false);
+  const [draftEdited, setDraftEdited] = createSignal(false);
   const [startsOn, setStartsOn] = createSignal(card()?.startsOn ?? "");
   const [closesOn, setClosesOn] = createSignal(card()?.closesOn ?? "");
   const [steps, setSteps] = createSignal<readonly StepDraft[]>(
@@ -647,13 +677,18 @@ function CardDialog(props: {
   createEffect(
     () => customer(),
     (selected) => {
-      if (selected !== undefined && customerDraft().id !== selected.id) setCustomerDraft(draftOf(selected));
+      if (selected === undefined) return;
+      if (customerDraft().id !== selected.id || (!draftEdited() && customerDraft().revision !== selected.revision))
+        setCustomerDraft(draftOf(selected));
     },
   );
   const choosingCustomer = (id: string) => {
     setCustomerId(id);
+    setDraftEdited(false);
     const found = props.customers.find((item) => item.id === id);
     setCustomerDraft(found === undefined ? emptyDraft() : draftOf(found));
+    setCompanyOpen(id === NEW_CUSTOMER);
+    if (found !== undefined) setCurrency(found.currency);
   };
   const customerLabel = () => customer()?.name ?? card()?.customerName ?? "";
   const valid = () =>
@@ -661,10 +696,6 @@ function CardDialog(props: {
     money() !== undefined &&
     !busy() &&
     (customerId() !== NEW_CUSTOMER || customerDraft().name.trim() !== "");
-  const toggle = (tagId: string, on: boolean) =>
-    setTagIds((current) =>
-      on ? [...current.filter((id) => id !== tagId), tagId] : current.filter((id) => id !== tagId),
-    );
   const addStep = () => {
     const text = newStep().trim();
     if (text === "") return;
@@ -709,6 +740,7 @@ function CardDialog(props: {
         customerId: linkedId,
         customerName: linkedName,
         valueMinor: money() ?? null,
+        currency: currency(),
         startsOn: startsOn() === "" ? null : startsOn(),
         closesOn: closesOn() === "" ? null : closesOn(),
         steps: stepList.map((step) => ({
@@ -765,7 +797,7 @@ function CardDialog(props: {
           void save();
         }}
       >
-        <div class="kanban-row kanban-row-end">
+        <div class="kanban-pair">
           <Field label={t("kanban.card.number")}>
             <Input value={number()} maxlength={KANBAN_LIMITS.number} onValueChange={setNumber} />
           </Field>
@@ -809,22 +841,51 @@ function CardDialog(props: {
           <p class="kanban-muted">{t("kanban.card.customerHint")}</p>
         </Show>
         <Show when={customerId() !== ""}>
-          <CustomerFields
-            draft={customerDraft()}
-            agents={props.agents}
-            onChange={(patch) => setCustomerDraft((current) => ({ ...current, ...patch }))}
-            onLookupCnpj={props.onLookupCnpj}
-          />
+          <div class="kanban-company-summary">
+            <span class="kanban-company-text">
+              {[customerDraft().name, customerDraft().taxId, customerDraft().phone, customerDraft().contactEmail]
+                .filter((part) => part.trim() !== "")
+                .join(" · ")}
+            </span>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setCompanyOpen((open) => !open)}>
+              {companyOpen() ? <ChevronUp /> : <Pencil />}
+              {companyOpen() ? t("kanban.card.companyHide") : t("kanban.card.companyEdit")}
+            </Button>
+          </div>
+          <Show when={companyOpen()}>
+            <CustomerFields
+              draft={customerDraft()}
+              agents={props.agents}
+              onChange={(patch) => {
+                setDraftEdited(true);
+                setCustomerDraft((current) => ({ ...current, ...patch }));
+              }}
+              onLookupCnpj={props.onLookupCnpj}
+            />
+          </Show>
         </Show>
         <div class="kanban-grid">
           <Field label={t("kanban.card.value")}>
-            <Input
-              inputmode="decimal"
-              placeholder={t("kanban.card.valuePlaceholder")}
-              value={value()}
-              invalid={money() === undefined}
-              onValueChange={setValue}
-            />
+            <div class="kanban-value">
+              <NativeSelect
+                aria-label={t("kanban.card.currency")}
+                value={currency()}
+                onChange={(event) => setCurrency(event.currentTarget.value)}
+              >
+                <For
+                  each={KANBAN_CURRENCIES.includes(currency()) ? KANBAN_CURRENCIES : [currency(), ...KANBAN_CURRENCIES]}
+                >
+                  {(code) => <option value={code}>{code}</option>}
+                </For>
+              </NativeSelect>
+              <Input
+                inputmode="decimal"
+                placeholder={t("kanban.card.valuePlaceholder")}
+                value={value()}
+                invalid={money() === undefined}
+                onValueChange={setValue}
+              />
+            </div>
           </Field>
           <Field label={t("kanban.card.startsOn")}>
             <Input type="date" value={startsOn()} onValueChange={setStartsOn} />
@@ -1004,23 +1065,7 @@ function CardDialog(props: {
         <Field label={t("kanban.card.notes")}>
           <Textarea rows={5} value={notes()} maxlength={KANBAN_LIMITS.notes} onValueChange={setNotes} />
         </Field>
-        <div class="kanban-tag-picker">
-          <span class="kanban-section-title">{t("kanban.card.tags")}</span>
-          <Show when={props.board.tags.length > 0} fallback={<p class="kanban-muted">{t("kanban.card.noTags")}</p>}>
-            <For each={props.board.tags}>
-              {(tag) => (
-                <label class="kanban-check" for={`kanban-tag-${tag.id}`}>
-                  <Checkbox
-                    id={`kanban-tag-${tag.id}`}
-                    checked={tagIds().includes(tag.id)}
-                    onChange={(event) => toggle(tag.id, event.currentTarget.checked)}
-                  />
-                  <Badge variant={KANBAN_TONE_BADGE[tag.tone]}>{tag.name}</Badge>
-                </label>
-              )}
-            </For>
-          </Show>
-        </div>
+        <TagPicker tags={props.tags} selected={tagIds()} onChange={setTagIds} onCreate={props.onCreateTag} />
         <div class="kanban-dialog-actions">
           <Show when={card()}>
             {(existing) => (
@@ -1097,12 +1142,21 @@ function Column(props: {
   onDrop: (phaseId: string, index: number) => void;
   onOpenCard: (cardId: string) => void;
   onAddCard: (phaseId: string) => void;
+  tags: readonly KanbanTag[];
+  customers: readonly KanbanCustomer[];
 }) {
   const { t } = useText();
   const phase = () => props.board.phases.find((item) => item.id === props.phaseId);
   const cards = createMemo(() => props.board.cards.filter((card) => card.phaseId === props.phaseId));
-  const total = () => cards().reduce((sum, card) => sum + (card.valueMinor ?? 0), 0);
-  const tagOf = (tagId: string) => props.board.tags.find((tag) => tag.id === tagId);
+  const totals = () => {
+    const sums = new Map<string, number>();
+    for (const card of cards())
+      if (card.valueMinor !== null) sums.set(card.currency, (sums.get(card.currency) ?? 0) + card.valueMinor);
+    return [...sums].filter(([, sum]) => sum > 0).map(([code, sum]) => formatMoney(sum, code));
+  };
+  const tagOf = (tagId: string) => props.tags.find((tag) => tag.id === tagId);
+  const customerOf = (card: Kanban["cards"][number]) =>
+    props.customers.find((item) => item.id === card.customerId)?.name ?? card.customerName;
   const hovering = () => props.target?.phaseId === props.phaseId;
   return (
     <section class="kanban-column" data-hover={hovering() ? "" : undefined}>
@@ -1110,9 +1164,9 @@ function Column(props: {
         <Badge variant={KANBAN_TONE_BADGE[phase()?.tone ?? "gray"]}>{phase()?.name}</Badge>
         <span class="kanban-count">
           {cards().length}
-          <Show when={total() > 0}>
+          <Show when={totals().length > 0}>
             {" · "}
-            {t("kanban.card.valueShort", { amount: moneyInput(total()) })}
+            {totals().join(" + ")}
           </Show>
         </span>
         <IconButton label={t("kanban.card.add")} variant="ghost" onClick={() => props.onAddCard(props.phaseId)}>
@@ -1166,13 +1220,13 @@ function Column(props: {
                   </Show>
                   {card.title}
                 </span>
-                <Show when={card.customerName !== "" || card.valueMinor !== null || card.closesOn !== null}>
+                <Show when={customerOf(card) !== "" || card.valueMinor !== null || card.closesOn !== null}>
                   <span class="kanban-card-meta">
-                    <Show when={card.customerName !== ""}>
-                      <span>{card.customerName}</span>
+                    <Show when={customerOf(card) !== ""}>
+                      <span>{customerOf(card)}</span>
                     </Show>
                     <Show when={card.valueMinor !== null}>
-                      <span>{t("kanban.card.valueShort", { amount: moneyInput(card.valueMinor) })}</span>
+                      <span>{formatMoney(card.valueMinor ?? 0, card.currency)}</span>
                     </Show>
                     <Show when={card.closesOn}>
                       {(date) => <span>{t("kanban.card.closes", { date: date() })}</span>}
@@ -1183,9 +1237,7 @@ function Column(props: {
                   <span class="kanban-card-tags">
                     <For each={card.tagIds}>
                       {(tagId) => (
-                        <Show when={tagOf(tagId)}>
-                          {(tag) => <Badge variant={KANBAN_TONE_BADGE[tag().tone]}>{tag().name}</Badge>}
-                        </Show>
+                        <Show when={tagOf(tagId)}>{(tag) => <Badge variant="secondary">{tag().label}</Badge>}</Show>
                       )}
                     </For>
                   </span>
@@ -1302,6 +1354,8 @@ export function KanbanView(props: KanbanViewProps) {
                   onDrop={drop}
                   onOpenCard={(cardId) => setDialog({ kind: "card", cardId, phaseId: phase.id })}
                   onAddCard={(phaseId) => setDialog({ kind: "card", cardId: null, phaseId })}
+                  tags={props.tags ?? []}
+                  customers={props.customers ?? []}
                 />
               )}
             </For>
@@ -1348,6 +1402,8 @@ export function KanbanView(props: KanbanViewProps) {
                         cardId={card().cardId}
                         phaseId={card().phaseId}
                         customers={props.customers ?? []}
+                        tags={props.tags ?? []}
+                        onCreateTag={props.onCreateTag}
                         agents={props.agents}
                         openUrl={props.openUrl}
                         onLookupCnpj={props.onLookupCnpj}

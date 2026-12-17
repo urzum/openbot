@@ -69,8 +69,16 @@ export interface KanbanCustomer {
   taxId: string;
   address: string;
   ownerAgentId: string | null;
+  currency: string;
   revision: number;
 }
+
+export interface KanbanTag {
+  id: string;
+  label: string;
+}
+
+export const KANBAN_CURRENCIES: readonly string[] = ["BRL", "USD"];
 
 export function parseMoney(input: string): number | null | undefined {
   const cleaned = input.replace(/[^\d.,]/g, "");
@@ -84,6 +92,14 @@ export function parseMoney(input: string): number | null | undefined {
 export function moneyInput(minor: number | null): string {
   if (minor === null) return "";
   return (minor / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export function formatMoney(minor: number, currency: string): string {
+  try {
+    return (minor / 100).toLocaleString("pt-BR", { style: "currency", currency });
+  } catch {
+    return `${currency} ${moneyInput(minor)}`;
+  }
 }
 
 export function webUrl(value: string): string | null {

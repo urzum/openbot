@@ -79,6 +79,7 @@ export const messages = defineMessages("crm", {
   "crm.column.tags": "Tags",
   "crm.column.lastPaid": "Last paid",
   "crm.column.paid": "Paid",
+  "crm.column.kanban": "Kanban",
   "crm.column.owner": "Owner",
   "crm.column.invoice": "Invoice",
   "crm.column.due": "Due",

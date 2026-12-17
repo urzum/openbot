@@ -42,7 +42,6 @@ async function main(): Promise<void> {
   const two = await apply({ kind: "card-create", phaseId: novo.id, title: "Cliente 2" });
   const three = await apply({ kind: "card-create", phaseId: novo.id, title: "Cliente 3" });
   assert.ok(one.id && two.id && three.id);
-  await refused({ kind: "card-create", phaseId: novo.id, title: "X", tagIds: [foreignTag.id] });
 
   await apply({ kind: "card-move", cardId: three.id, phaseId: novo.id, index: 0 });
   board = (await snapshot()).kanbans[0];
@@ -64,6 +63,7 @@ async function main(): Promise<void> {
     kind: "card-update",
     cardId: one.id,
     number: "2050TEXP",
+    currency: "USD",
     customerId: "customer-1",
     customerName: "Reginaldo José",
     valueMinor: 4200530,
@@ -83,6 +83,8 @@ async function main(): Promise<void> {
   assert.ok(board);
   const detailed = board.cards.find((card) => card.id === one.id);
   assert.equal(detailed?.number, "2050TEXP");
+  assert.equal(detailed?.currency, "USD");
+  assert.equal(board.cards.find((card) => card.id === two.id)?.currency, "BRL");
   assert.equal(detailed?.customerId, "customer-1");
   assert.equal(detailed?.customerName, "Reginaldo José");
   assert.equal(detailed?.valueMinor, 4200530);
@@ -146,7 +148,7 @@ async function main(): Promise<void> {
   assert.ok(board);
   assert.equal(board.agentId, "agent-1");
   assert.equal(board.name, "Produto A2");
-  assert.deepEqual(board.cards.find((card) => card.id === one.id)?.tagIds, []);
+  assert.deepEqual(board.cards.find((card) => card.id === one.id)?.tagIds, [tag.id]);
 
   await Effect.runPromise(kanban.close());
   const reopened = await open();
