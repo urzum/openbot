@@ -464,6 +464,7 @@ export type TeamApiWorkflows = Pick<
   WorkflowsHandle,
   | "list"
   | "listWithGraphs"
+  | "scheduledTriggers"
   | "get"
   | "create"
   | "rename"
