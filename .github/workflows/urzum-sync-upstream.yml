@@ -106,6 +106,7 @@ jobs:
         run: |
           set -euo pipefail
           git push origin HEAD:main
+          git push origin "refs/upstream-tags/$TAG:refs/tags/$TAG"
           if [ -z "${{ secrets.FORK_SYNC_TOKEN }}" ]; then
             echo "No FORK_SYNC_TOKEN: the push of a merge does not start workflows by itself, so they are started by hand."
           fi
