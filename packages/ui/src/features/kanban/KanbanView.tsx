@@ -374,11 +374,20 @@ function CustomerInfo(props: {
           </>
         )}
       </For>
-      <Show when={props.onFillAddress !== undefined && cnpjDigits(props.customer.taxId) !== null}>
+      <Show when={props.onFillAddress !== undefined}>
         <div class="kanban-contact-action">
-          <Button type="button" variant="outline" size="sm" disabled={state() === "busy"} onClick={() => void fill()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={state() === "busy" || cnpjDigits(props.customer.taxId) === null}
+            onClick={() => void fill()}
+          >
             {state() === "busy" ? t("kanban.cnpj.busy") : t("kanban.cnpj.button")}
           </Button>
+          <Show when={cnpjDigits(props.customer.taxId) === null}>
+            <span class="kanban-muted">{t("kanban.cnpj.missing")}</span>
+          </Show>
           <Show when={state() === "done"}>
             <span class="kanban-muted">{t("kanban.cnpj.done")}</span>
           </Show>

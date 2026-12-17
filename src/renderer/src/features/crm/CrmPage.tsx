@@ -35,7 +35,7 @@ export function CrmPage(props: { serverId: string }) {
             requested: () => usage.crmConnectorsRequest() === serverId,
             taken: usage.takeCrmConnectorsRequest,
           }}
-          kanban={kanbanAllowed() ? <KanbanScreen serverId={serverId} /> : undefined}
+          kanban={kanbanAllowed() ? () => <KanbanScreen serverId={serverId} /> : undefined}
         />
       )}
     </Show>

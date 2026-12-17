@@ -97,6 +97,7 @@ export const messages = {
   "kanban.links.remove": "Remover vínculo {title}",
   "kanban.links.empty": "Nenhum vínculo nesta aba.",
   "kanban.cnpj.button": "Buscar endereço pelo CNPJ",
+  "kanban.cnpj.missing": "Preencha o ID fiscal (CNPJ) no cadastro do cliente, em Cobrança, para buscar o endereço.",
   "kanban.cnpj.busy": "Buscando…",
   "kanban.cnpj.done": "Endereço salvo no cadastro do cliente.",
   "kanban.cnpj.notFound": "CNPJ não encontrado.",

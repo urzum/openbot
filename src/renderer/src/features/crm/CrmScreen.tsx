@@ -10,7 +10,7 @@ export function CrmScreen(props: {
   host: CrmHost;
   agents: readonly CrmAgent[];
   connectors?: CrmConnectorsRequest | undefined;
-  kanban?: JSX.Element | undefined;
+  kanban?: (() => JSX.Element) | undefined;
 }) {
   const crm = createCrmController(props.host, props.serverId);
   return (

@@ -96,6 +96,7 @@ export const messages = defineMessages("kanban", {
   "kanban.links.remove": "Remove link {title}",
   "kanban.links.empty": "No links in this tab.",
   "kanban.cnpj.button": "Look up address by CNPJ",
+  "kanban.cnpj.missing": "Fill in the tax ID (CNPJ) in the customer record, under Billing, to look up the address.",
   "kanban.cnpj.busy": "Looking up…",
   "kanban.cnpj.done": "Address saved in the customer record.",
   "kanban.cnpj.notFound": "CNPJ not found.",

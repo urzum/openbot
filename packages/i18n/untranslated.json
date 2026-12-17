@@ -3274,6 +3274,7 @@
   "kanban.card.create": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "th", "tr", "zh"],
   "kanban.card.delete": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "th", "tr", "zh"],
   "kanban.cnpj.button": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "th", "tr", "zh"],
+  "kanban.cnpj.missing": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "th", "tr", "zh"],
   "kanban.cnpj.busy": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "th", "tr", "zh"],
   "kanban.cnpj.done": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "th", "tr", "zh"],
   "kanban.cnpj.notFound": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "th", "tr", "zh"],

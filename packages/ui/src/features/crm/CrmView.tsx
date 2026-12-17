@@ -52,7 +52,7 @@ function NewMenu(props: { crm: CrmViewModel }) {
   );
 }
 
-export function CrmView(props: CrmViewProps & { kanban?: JSX.Element | undefined }) {
+export function CrmView(props: CrmViewProps & { kanban?: (() => JSX.Element) | undefined }) {
   const { t, format } = useText();
   const crm = createCrmView(props);
   createEffect(
@@ -141,7 +141,7 @@ export function CrmView(props: CrmViewProps & { kanban?: JSX.Element | undefined
         <SlidingTabs.ContentSlot class="crm-views">
           <Show when={props.kanban !== undefined}>
             <SlidingTabs.Content value="kanban" class="crm-view">
-              {props.kanban}
+              {props.kanban?.()}
             </SlidingTabs.Content>
           </Show>
           <SlidingTabs.Content value="customers" class="crm-view">
