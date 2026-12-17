@@ -11,6 +11,8 @@ jobs:
   image:
     name: Build the server image of the fork
     runs-on: ubuntu-24.04
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 60
     steps:
       - name: Check out the fork

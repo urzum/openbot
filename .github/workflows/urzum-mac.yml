@@ -10,6 +10,8 @@ jobs:
   mac:
     name: Build the unsigned Mac app of the fork
     runs-on: macos-latest
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 60
     steps:
       - name: Check out the fork
