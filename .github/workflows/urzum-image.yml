@@ -68,4 +68,4 @@ jobs:
           fi
           curl --fail --silent --show-error \
             --header "Authorization: Bearer $COOLIFY_TOKEN" \
-            "${COOLIFY_URL%/}/api/v1/services/$COOLIFY_SERVICE_UUID/restart?latest=true"
+            "${COOLIFY_URL%/}/api/v1/deploy?uuid=$COOLIFY_SERVICE_UUID&force=true"
