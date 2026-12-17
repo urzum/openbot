@@ -100,6 +100,7 @@ export function mockKanban(seed: MockKanbanSeed): OpenBotDesktopApi["kanban"] {
           title: change.title,
           notes: change.notes ?? "",
           tagIds: change.tagIds ?? [],
+          number: change.number ?? "",
           customerId: change.customerId ?? null,
           customerName: change.customerName ?? "",
           valueMinor: change.valueMinor ?? null,
@@ -123,6 +124,7 @@ export function mockKanban(seed: MockKanbanSeed): OpenBotDesktopApi["kanban"] {
         if (card && change.title !== undefined) card.title = change.title;
         if (card && change.notes !== undefined) card.notes = change.notes;
         if (card && change.tagIds !== undefined) card.tagIds = change.tagIds;
+        if (card && change.number !== undefined) card.number = change.number;
         if (card && change.customerId !== undefined) card.customerId = change.customerId;
         if (card && change.customerName !== undefined) card.customerName = change.customerName;
         if (card && change.valueMinor !== undefined) card.valueMinor = change.valueMinor;

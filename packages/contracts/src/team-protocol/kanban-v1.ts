@@ -36,6 +36,7 @@ const dueAt = string(16);
 const stepInput = fields({ text: stepText, done: boolean }, { dueAt: nullable(dueAt), agentId: nullable(identifier) });
 const linkInput = fields({ kind: linkKind, title: name, url });
 const cardEdit = {
+  number: string(KANBAN_LIMITS.number),
   customerId: nullable(identifier),
   customerName: name,
   valueMinor: nullable(count),
@@ -81,6 +82,7 @@ const card = fields({
   title: name,
   notes,
   tagIds: ids(KANBAN_LIMITS.cardTags),
+  number: string(KANBAN_LIMITS.number),
   customerId: nullable(identifier),
   customerName: name,
   valueMinor: nullable(count),

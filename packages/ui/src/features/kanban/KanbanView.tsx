@@ -34,6 +34,7 @@ import {
   cnpjDigits,
   dropIndex,
   isValidCnpj,
+  isValidCpf,
   KANBAN_DEFAULT_PHASE_TEXT,
   KANBAN_TONE_BADGE,
   KANBAN_TONE_TEXT,
@@ -41,8 +42,12 @@ import {
   type KanbanCnpjLookup,
   type KanbanCustomer,
   type KanbanCustomerDraft,
+  type KanbanTaxKind,
+  maskTaxId,
   moneyInput,
   parseMoney,
+  sameTaxId,
+  taxKindOf,
   uniqueName,
   webUrl,
 } from "./kanban-model";
@@ -404,15 +409,17 @@ type CnpjState = "busy" | "found" | "notFound" | "failed" | null;
 
 function CustomerFields(props: {
   draft: KanbanCustomerDraft;
+  agents: readonly KanbanAgent[];
   onChange: (patch: Partial<KanbanCustomerDraft>) => void;
   onLookupCnpj: ((cnpj: string) => Promise<KanbanCnpjLookup>) | undefined;
 }) {
   const { t } = useText();
   const [state, setState] = createSignal<CnpjState>(null);
+  const [kind, setKind] = createSignal<KanbanTaxKind>(taxKindOf(props.draft.taxId));
   const digits = () => cnpjDigits(props.draft.taxId);
-  const validCnpj = () => isValidCnpj(digits());
+  const validDocument = () => (kind() === "cpf" ? isValidCpf(digits()) : isValidCnpj(digits()));
   const lookup = async () => {
-    if (props.onLookupCnpj === undefined || !validCnpj()) return;
+    if (props.onLookupCnpj === undefined || kind() !== "cnpj" || !validDocument()) return;
     setState("busy");
     const result = await props.onLookupCnpj(digits());
     if (result.status !== "ok") {
@@ -438,34 +445,52 @@ function CustomerFields(props: {
         />
       </Field>
       <div class="kanban-row kanban-row-end">
+        <Field label={t("kanban.card.taxKind")}>
+          <NativeSelect
+            value={kind()}
+            onChange={(event) => {
+              const next = event.currentTarget.value === "cpf" ? "cpf" : "cnpj";
+              setKind(next);
+              setState(null);
+              props.onChange({ taxId: maskTaxId(props.draft.taxId, next) });
+            }}
+          >
+            <option value="cnpj">{t("kanban.card.taxCnpj")}</option>
+            <option value="cpf">{t("kanban.card.taxCpf")}</option>
+          </NativeSelect>
+        </Field>
         <Field label={t("kanban.card.taxId")}>
           <Input
             inputmode="numeric"
             value={props.draft.taxId}
-            maxlength={32}
+            maxlength={20}
             onValueChange={(taxId) => {
               setState(null);
-              props.onChange({ taxId });
+              props.onChange({ taxId: maskTaxId(taxId, kind()) });
             }}
           />
         </Field>
-        <Show when={props.onLookupCnpj !== undefined}>
+        <Show when={props.onLookupCnpj !== undefined && kind() === "cnpj"}>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            disabled={state() === "busy" || !validCnpj()}
+            disabled={state() === "busy" || !validDocument()}
             onClick={() => void lookup()}
           >
             {state() === "busy" ? t("kanban.cnpj.busy") : t("kanban.cnpj.button")}
           </Button>
         </Show>
       </div>
-      <Show when={props.draft.taxId.trim() === ""}>
+      <Show when={props.draft.taxId.trim() === "" && kind() === "cnpj"}>
         <p class="kanban-muted">{t("kanban.cnpj.missing")}</p>
       </Show>
-      <Show when={props.draft.taxId.trim() !== "" && !validCnpj()}>
-        <p class="kanban-muted">{t("kanban.cnpj.invalid", { count: digits().length })}</p>
+      <Show when={props.draft.taxId.trim() !== "" && !validDocument()}>
+        <p class="kanban-muted">
+          {kind() === "cpf"
+            ? t("kanban.cpf.invalid", { count: digits().length })
+            : t("kanban.cnpj.invalid", { count: digits().length })}
+        </p>
       </Show>
       <Show when={state() === "found"}>
         <p class="kanban-muted">{t("kanban.cnpj.found")}</p>
@@ -504,6 +529,15 @@ function CustomerFields(props: {
       <Field label={t("kanban.card.address")}>
         <Input value={props.draft.address} maxlength={500} onValueChange={(address) => props.onChange({ address })} />
       </Field>
+      <Field label={t("kanban.card.owner")}>
+        <NativeSelect
+          value={props.draft.ownerAgentId}
+          onChange={(event) => props.onChange({ ownerAgentId: event.currentTarget.value })}
+        >
+          <option value="">{t("kanban.card.ownerNone")}</option>
+          <For each={props.agents}>{(agent) => <option value={agent.id}>{agent.name}</option>}</For>
+        </NativeSelect>
+      </Field>
     </div>
   );
 }
@@ -524,6 +558,7 @@ const emptyDraft = (): KanbanCustomerDraft => ({
   phone: "",
   taxId: "",
   address: "",
+  ownerAgentId: "",
 });
 
 const draftOf = (customer: KanbanCustomer): KanbanCustomerDraft => ({
@@ -533,8 +568,9 @@ const draftOf = (customer: KanbanCustomer): KanbanCustomerDraft => ({
   contactName: customer.contactName,
   contactEmail: customer.contactEmail,
   phone: customer.phone,
-  taxId: customer.taxId,
+  taxId: maskTaxId(customer.taxId, taxKindOf(customer.taxId)),
   address: customer.address,
+  ownerAgentId: customer.ownerAgentId ?? "",
 });
 
 const sameCustomer = (draft: KanbanCustomerDraft, customer: KanbanCustomer): boolean =>
@@ -542,8 +578,9 @@ const sameCustomer = (draft: KanbanCustomerDraft, customer: KanbanCustomer): boo
   draft.contactName.trim() === customer.contactName &&
   draft.contactEmail.trim() === customer.contactEmail &&
   draft.phone.trim() === customer.phone &&
-  draft.taxId.trim() === customer.taxId &&
-  draft.address.trim() === customer.address;
+  sameTaxId(draft.taxId, customer.taxId) &&
+  draft.address.trim() === customer.address &&
+  draft.ownerAgentId === (customer.ownerAgentId ?? "");
 
 interface LinkDraft {
   kind: KanbanLinkKind;
@@ -573,6 +610,7 @@ function CardDialog(props: {
   const { t } = useText();
   const card = () => props.board.cards.find((item) => item.id === props.cardId);
   const [title, setTitle] = createSignal(card()?.title ?? "");
+  const [number, setNumber] = createSignal(card()?.number ?? "");
   const [notes, setNotes] = createSignal(card()?.notes ?? "");
   const [phaseId, setPhaseId] = createSignal(card()?.phaseId ?? props.phaseId);
   const [tagIds, setTagIds] = createSignal<readonly string[]>(card()?.tagIds ?? []);
@@ -667,6 +705,7 @@ function CardDialog(props: {
         }
       }
       const details = {
+        number: number().trim(),
         customerId: linkedId,
         customerName: linkedName,
         valueMinor: money() ?? null,
@@ -726,14 +765,19 @@ function CardDialog(props: {
           void save();
         }}
       >
-        <Field label={t("kanban.card.title")} required>
-          <Input
-            value={title()}
-            maxlength={KANBAN_LIMITS.name}
-            onValueChange={setTitle}
-            ref={(element: HTMLInputElement) => requestAnimationFrame(() => element.focus())}
-          />
-        </Field>
+        <div class="kanban-row kanban-row-end">
+          <Field label={t("kanban.card.number")}>
+            <Input value={number()} maxlength={KANBAN_LIMITS.number} onValueChange={setNumber} />
+          </Field>
+          <Field label={t("kanban.card.title")} required>
+            <Input
+              value={title()}
+              maxlength={KANBAN_LIMITS.name}
+              onValueChange={setTitle}
+              ref={(element: HTMLInputElement) => requestAnimationFrame(() => element.focus())}
+            />
+          </Field>
+        </div>
         <div class="kanban-phase-chips">
           <For each={props.board.phases}>
             {(phase) => (
@@ -767,6 +811,7 @@ function CardDialog(props: {
         <Show when={customerId() !== ""}>
           <CustomerFields
             draft={customerDraft()}
+            agents={props.agents}
             onChange={(patch) => setCustomerDraft((current) => ({ ...current, ...patch }))}
             onLookupCnpj={props.onLookupCnpj}
           />
@@ -804,53 +849,49 @@ function CardDialog(props: {
           <For each={steps()}>
             {(step, index) => (
               <div class="kanban-step">
-                <div class="kanban-row">
-                  <Checkbox
-                    aria-label={t("kanban.steps.done", { text: step.text })}
-                    checked={step.done}
-                    onChange={(event) => {
-                      const done = event.currentTarget.checked;
-                      setSteps((current) => current.map((item, at) => (at === index() ? { ...item, done } : item)));
-                    }}
-                  />
-                  <span class="kanban-step-text" data-done={step.done ? "" : undefined}>
-                    {step.text}
-                  </span>
-                  <IconButton
-                    label={t("kanban.steps.remove", { text: step.text })}
-                    variant="destructive-ghost"
-                    onClick={() => setSteps((current) => current.filter((_, at) => at !== index()))}
-                  >
-                    <Trash2 />
-                  </IconButton>
-                </div>
-                <div class="kanban-step-schedule">
-                  <NativeSelect
-                    size="sm"
-                    aria-label={t("kanban.steps.agent")}
-                    value={step.agentId}
-                    onChange={(event) => {
-                      const agentId = event.currentTarget.value;
-                      setSteps((current) => current.map((item, at) => (at === index() ? { ...item, agentId } : item)));
-                    }}
-                  >
-                    <option value="">{t("kanban.steps.onlyMe")}</option>
-                    <For each={props.agents}>{(agent) => <option value={agent.id}>{agent.name}</option>}</For>
-                  </NativeSelect>
-                  <Input
-                    size="sm"
-                    type="datetime-local"
-                    aria-label={t("kanban.steps.when")}
-                    value={step.dueAt}
-                    onValueChange={(dueAt) =>
-                      setSteps((current) => current.map((item, at) => (at === index() ? { ...item, dueAt } : item)))
-                    }
-                  />
-                </div>
+                <Checkbox
+                  aria-label={t("kanban.steps.done", { text: step.text })}
+                  checked={step.done}
+                  onChange={(event) => {
+                    const done = event.currentTarget.checked;
+                    setSteps((current) => current.map((item, at) => (at === index() ? { ...item, done } : item)));
+                  }}
+                />
+                <span class="kanban-step-text" data-done={step.done ? "" : undefined}>
+                  {step.text}
+                </span>
+                <NativeSelect
+                  size="sm"
+                  aria-label={t("kanban.steps.agent")}
+                  value={step.agentId}
+                  onChange={(event) => {
+                    const agentId = event.currentTarget.value;
+                    setSteps((current) => current.map((item, at) => (at === index() ? { ...item, agentId } : item)));
+                  }}
+                >
+                  <option value="">{t("kanban.steps.onlyMe")}</option>
+                  <For each={props.agents}>{(agent) => <option value={agent.id}>{agent.name}</option>}</For>
+                </NativeSelect>
+                <Input
+                  size="sm"
+                  type="datetime-local"
+                  aria-label={t("kanban.steps.when")}
+                  value={step.dueAt}
+                  onValueChange={(dueAt) =>
+                    setSteps((current) => current.map((item, at) => (at === index() ? { ...item, dueAt } : item)))
+                  }
+                />
+                <IconButton
+                  label={t("kanban.steps.remove", { text: step.text })}
+                  variant="destructive-ghost"
+                  onClick={() => setSteps((current) => current.filter((_, at) => at !== index()))}
+                >
+                  <Trash2 />
+                </IconButton>
               </div>
             )}
           </For>
-          <div class="kanban-row">
+          <div class="kanban-step">
             <Input
               size="sm"
               aria-label={t("kanban.steps.add")}
@@ -864,12 +905,6 @@ function CardDialog(props: {
                 addStep();
               }}
             />
-            <Button type="button" variant="outline" size="sm" disabled={newStep().trim() === ""} onClick={addStep}>
-              <Plus />
-              {t("kanban.steps.add")}
-            </Button>
-          </div>
-          <div class="kanban-step-schedule">
             <NativeSelect
               size="sm"
               aria-label={t("kanban.steps.agent")}
@@ -886,6 +921,10 @@ function CardDialog(props: {
               value={newStepAt()}
               onValueChange={setNewStepAt}
             />
+            <Button type="button" variant="outline" size="sm" disabled={newStep().trim() === ""} onClick={addStep}>
+              <Plus />
+              {t("kanban.steps.add")}
+            </Button>
           </div>
         </section>
         <section class="kanban-section">
@@ -1062,13 +1101,20 @@ function Column(props: {
   const { t } = useText();
   const phase = () => props.board.phases.find((item) => item.id === props.phaseId);
   const cards = createMemo(() => props.board.cards.filter((card) => card.phaseId === props.phaseId));
+  const total = () => cards().reduce((sum, card) => sum + (card.valueMinor ?? 0), 0);
   const tagOf = (tagId: string) => props.board.tags.find((tag) => tag.id === tagId);
   const hovering = () => props.target?.phaseId === props.phaseId;
   return (
     <section class="kanban-column" data-hover={hovering() ? "" : undefined}>
       <header class="kanban-column-head">
         <Badge variant={KANBAN_TONE_BADGE[phase()?.tone ?? "gray"]}>{phase()?.name}</Badge>
-        <span class="kanban-count">{cards().length}</span>
+        <span class="kanban-count">
+          {cards().length}
+          <Show when={total() > 0}>
+            {" · "}
+            {t("kanban.card.valueShort", { amount: moneyInput(total()) })}
+          </Show>
+        </span>
         <IconButton label={t("kanban.card.add")} variant="ghost" onClick={() => props.onAddCard(props.phaseId)}>
           <Plus />
         </IconButton>
@@ -1114,7 +1160,12 @@ function Column(props: {
                 onDragEnd={props.onDragEnd}
                 onClick={() => props.onOpenCard(card.id)}
               >
-                <span class="kanban-card-title">{card.title}</span>
+                <span class="kanban-card-title">
+                  <Show when={card.number !== ""}>
+                    <strong class="kanban-card-number">{card.number}</strong>{" "}
+                  </Show>
+                  {card.title}
+                </span>
                 <Show when={card.customerName !== "" || card.valueMinor !== null || card.closesOn !== null}>
                   <span class="kanban-card-meta">
                     <Show when={card.customerName !== ""}>

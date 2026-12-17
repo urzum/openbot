@@ -69,7 +69,7 @@ export const PAY_SORT: Record<CrmPayView, SheetSort> = {
   all: { column: "due", descending: true },
 };
 
-const DEFAULT_HIDDEN_CUSTOMER_COLUMNS = ["phone", "billingEmail", "taxId", "address", "stripeCustomerId", "notes"];
+const DEFAULT_HIDDEN_CUSTOMER_COLUMNS = ["billingEmail", "taxId", "address", "stripeCustomerId", "notes"];
 
 export function defaultCrmLayout(): CrmLayout {
   return {

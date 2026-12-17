@@ -12,6 +12,7 @@ export const KANBAN_LIMITS = {
   stepText: 500,
   url: 2_000,
   valueMinor: 100_000_000_000,
+  number: 40,
   name: 120,
   description: 1_000,
   notes: 8_000,
@@ -53,6 +54,7 @@ export interface KanbanLink {
 }
 
 export interface KanbanCardDetails {
+  number: string;
   customerId: string | null;
   customerName: string;
   valueMinor: number | null;
@@ -101,6 +103,7 @@ export interface KanbanLinkInput {
 }
 
 export interface KanbanCardEdit {
+  number?: string;
   customerId?: string | null;
   customerName?: string;
   valueMinor?: number | null;
@@ -154,7 +157,16 @@ function isPosition(value: unknown): value is number {
   return integerInRange(value, 0, KANBAN_LIMITS.position);
 }
 
-const CARD_EDIT_KEYS = ["customerId", "customerName", "valueMinor", "startsOn", "closesOn", "steps", "links"] as const;
+const CARD_EDIT_KEYS = [
+  "number",
+  "customerId",
+  "customerName",
+  "valueMinor",
+  "startsOn",
+  "closesOn",
+  "steps",
+  "links",
+] as const;
 
 function isNullable(value: unknown, test: (item: unknown) => boolean): boolean {
   return value === undefined || value === null || test(value);
@@ -210,6 +222,7 @@ function isLinkInput(value: unknown): boolean {
 
 function isCardEdit(value: DynamicRecord): boolean {
   return (
+    isOptional(value.number, (item) => isBoundedString(item, KANBAN_LIMITS.number)) &&
     isOptional(value.customerId, (item) => item === null || isIdentifier(item)) &&
     isOptional(value.customerName, (item) => isBoundedString(item, KANBAN_LIMITS.name)) &&
     isNullable(value.valueMinor, isMinor) &&
@@ -354,6 +367,7 @@ function isKanbanCard(value: unknown): value is KanbanCard {
     isName(value.title) &&
     isNotes(value.notes) &&
     isIdList(value.tagIds, KANBAN_LIMITS.cardTags) &&
+    isBoundedString(value.number, KANBAN_LIMITS.number) &&
     (value.customerId === null || isIdentifier(value.customerId)) &&
     isBoundedString(value.customerName, KANBAN_LIMITS.name) &&
     (value.valueMinor === null || isMinor(value.valueMinor)) &&

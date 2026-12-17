@@ -109,4 +109,11 @@ export const messages = defineMessages("kanban", {
   "kanban.board.cancel": "Cancel changes",
   "kanban.customer.conflict": "The customer was changed elsewhere. Close and reopen the card to try again.",
   "kanban.customer.failed": "The customer could not be saved.",
+  "kanban.card.number": "Proposal number",
+  "kanban.card.taxKind": "Document",
+  "kanban.card.taxCnpj": "CNPJ",
+  "kanban.card.taxCpf": "CPF",
+  "kanban.card.owner": "Owner",
+  "kanban.card.ownerNone": "No owner",
+  "kanban.cpf.invalid": "The CPF needs 11 valid digits (it has {count}).",
 });

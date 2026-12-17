@@ -110,4 +110,11 @@ export const messages = {
   "kanban.board.cancel": "Cancelar alterações",
   "kanban.customer.conflict": "O cliente foi alterado em outro lugar. Feche e reabra o cartão para tentar de novo.",
   "kanban.customer.failed": "Não foi possível salvar o cliente.",
+  "kanban.card.number": "Número da proposta",
+  "kanban.card.taxKind": "Documento",
+  "kanban.card.taxCnpj": "CNPJ",
+  "kanban.card.taxCpf": "CPF",
+  "kanban.card.owner": "Responsável",
+  "kanban.card.ownerNone": "Sem responsável",
+  "kanban.cpf.invalid": "O CPF precisa ter 11 dígitos válidos (tem {count}).",
 } as const satisfies PartialTranslation<typeof source>;

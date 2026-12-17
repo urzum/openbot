@@ -103,6 +103,7 @@ function createCustomers(serverId: string): Customers {
             phone: customer.phone,
             taxId: customer.taxId,
             address: customer.address,
+            ownerAgentId: customer.ownerAgentId,
             revision: customer.revision,
           });
         if (result.next === null) break;
@@ -140,7 +141,12 @@ export function KanbanScreen(props: { serverId: string }) {
       if (draft.id === null) {
         const created = await crm.apply({
           kind: "customer-create",
-          customer: { name: draft.name.trim(), currency: "BRL", ...text },
+          customer: {
+            name: draft.name.trim(),
+            currency: "BRL",
+            ...text,
+            ...(draft.ownerAgentId === "" ? {} : { ownerAgentId: draft.ownerAgentId }),
+          },
         });
         await customers.reload();
         return created.ok ? created.id : null;
@@ -148,7 +154,11 @@ export function KanbanScreen(props: { serverId: string }) {
       const updated = await crm.apply({
         kind: "customer-update",
         customerId: draft.id,
-        patch: { name: draft.name.trim(), ...text },
+        patch: {
+          name: draft.name.trim(),
+          ...text,
+          ownerAgentId: draft.ownerAgentId === "" ? null : draft.ownerAgentId,
+        },
         baseRevision: draft.revision,
       });
       await customers.reload();

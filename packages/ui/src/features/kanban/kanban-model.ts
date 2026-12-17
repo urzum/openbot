@@ -68,6 +68,7 @@ export interface KanbanCustomer {
   phone: string;
   taxId: string;
   address: string;
+  ownerAgentId: string | null;
   revision: number;
 }
 
@@ -122,6 +123,7 @@ export interface KanbanCustomerDraft {
   phone: string;
   taxId: string;
   address: string;
+  ownerAgentId: string;
 }
 
 export interface KanbanCompany {
@@ -132,3 +134,41 @@ export interface KanbanCompany {
 }
 
 export type KanbanCnpjLookup = { status: "ok"; company: KanbanCompany } | { status: "notFound" | "failed" };
+
+export type KanbanTaxKind = "cpf" | "cnpj";
+
+export function taxKindOf(taxId: string): KanbanTaxKind {
+  const length = cnpjDigits(taxId).length;
+  return length > 0 && length <= 11 ? "cpf" : "cnpj";
+}
+
+export function maskTaxId(value: string, kind: KanbanTaxKind): string {
+  const digits = cnpjDigits(value).slice(0, kind === "cpf" ? 11 : 14);
+  const pattern = kind === "cpf" ? "###.###.###-##" : "##.###.###/####-##";
+  let result = "";
+  let at = 0;
+  for (const char of pattern) {
+    if (at >= digits.length) break;
+    if (char === "#") {
+      result += digits[at];
+      at += 1;
+    } else result += char;
+  }
+  return result;
+}
+
+export function isValidCpf(digits: string): boolean {
+  if (!/^\d{11}$/.test(digits) || /^(\d)\1+$/.test(digits)) return false;
+  const check = (length: number): number => {
+    let sum = 0;
+    for (let index = 0; index < length; index += 1) sum += Number(digits[index]) * (length + 1 - index);
+    const rest = (sum * 10) % 11;
+    return rest === 10 ? 0 : rest;
+  };
+  return check(9) === Number(digits[9]) && check(10) === Number(digits[10]);
+}
+
+export function sameTaxId(left: string, right: string): boolean {
+  const plain = /^[\d.\-/\s]*$/;
+  return plain.test(left) && plain.test(right) ? cnpjDigits(left) === cnpjDigits(right) : left.trim() === right.trim();
+}

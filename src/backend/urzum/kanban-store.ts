@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS kanban_card_tags (
 `;
 
 const CARD_COLUMNS: readonly (readonly [string, string])[] = [
+  ["number", "TEXT NOT NULL DEFAULT ''"],
   ["customer_id", "TEXT"],
   ["customer_name", "TEXT NOT NULL DEFAULT ''"],
   ["value_minor", "INTEGER"],
@@ -200,6 +201,7 @@ export class KanbanStore {
           title: text(row, "title"),
           notes: text(row, "notes"),
           tagIds: tagIdsByCard.get(text(row, "id")) ?? [],
+          number: text(row, "number"),
           customerId: nullableText(row, "customer_id"),
           customerName: text(row, "customer_name"),
           valueMinor: typeof row.value_minor === "number" ? row.value_minor : null,
@@ -334,6 +336,8 @@ export class KanbanStore {
   }
 
   #applyDetails(cardId: string, edit: KanbanCardEdit): void {
+    if (edit.number !== undefined)
+      this.#exec("UPDATE kanban_cards SET number = ? WHERE id = ?", edit.number.trim(), cardId);
     if (edit.customerId !== undefined) {
       this.#exec("UPDATE kanban_cards SET customer_id = ? WHERE id = ?", edit.customerId, cardId);
       if (edit.customerId === null) this.#exec("UPDATE kanban_cards SET customer_name = '' WHERE id = ?", cardId);

@@ -230,7 +230,7 @@
 }
 
 .kanban-dialog.ui-confirm-dialog.kanban-dialog-wide {
-  width: min(720px, 100%);
+  width: min(840px, 100%);
 }
 
 .kanban-phase-chips,
@@ -282,19 +282,6 @@
   flex: 1;
 }
 
-.kanban-step {
-  display: flex;
-  flex-direction: column;
-  gap: var(--openbot-space-1);
-}
-
-.kanban-step-schedule {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--openbot-space-2);
-  padding-inline-start: var(--openbot-space-6);
-}
-
 .kanban-contact-form {
   display: flex;
   flex-direction: column;
@@ -302,4 +289,35 @@
   padding: var(--openbot-space-3);
   border: 1px solid var(--openbot-border);
   border-radius: var(--openbot-radius-sm);
+}
+
+.kanban-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.kanban-step > .ui-input[type="text"],
+.kanban-step > .ui-input:not([type]) {
+  min-width: 10rem;
+  flex: 1;
+}
+
+.kanban-card-number {
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.kanban-step .ui-native-select {
+  width: 9rem;
+  flex: none;
+}
+
+.kanban-step .ui-input[type="datetime-local"] {
+  width: 13.5rem;
+  flex: none;
+}
+
+.kanban-step .kanban-step-text {
+  min-width: 8rem;
 }
