@@ -58,7 +58,6 @@ export const messages = {
   "kanban.card.edit": "Editar cartão",
   "kanban.card.title": "Título",
   "kanban.card.notes": "Anotações",
-  "kanban.card.phase": "Fase",
   "kanban.card.tags": "Tags",
   "kanban.card.noTags": "Este quadro ainda não tem tags. Adicione nas configurações do quadro.",
   "kanban.card.save": "Salvar",
@@ -97,4 +96,9 @@ export const messages = {
   "kanban.links.add": "Adicionar vínculo",
   "kanban.links.remove": "Remover vínculo {title}",
   "kanban.links.empty": "Nenhum vínculo nesta aba.",
+  "kanban.cnpj.button": "Buscar endereço pelo CNPJ",
+  "kanban.cnpj.busy": "Buscando…",
+  "kanban.cnpj.done": "Endereço salvo no cadastro do cliente.",
+  "kanban.cnpj.notFound": "CNPJ não encontrado.",
+  "kanban.cnpj.failed": "Não foi possível consultar o CNPJ agora.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -68,6 +68,7 @@ export interface KanbanCustomer {
   phone: string;
   taxId: string;
   address: string;
+  revision: number;
 }
 
 export function parseMoney(input: string): number | null | undefined {
@@ -92,3 +93,10 @@ export function webUrl(value: string): string | null {
     return null;
   }
 }
+
+export function cnpjDigits(taxId: string): string | null {
+  const digits = taxId.replace(/\D/g, "");
+  return digits.length === 14 ? digits : null;
+}
+
+export type KanbanAddressResult = "done" | "notFound" | "failed";

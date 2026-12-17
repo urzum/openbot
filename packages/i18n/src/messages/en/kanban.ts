@@ -57,7 +57,6 @@ export const messages = defineMessages("kanban", {
   "kanban.card.edit": "Edit card",
   "kanban.card.title": "Title",
   "kanban.card.notes": "Notes",
-  "kanban.card.phase": "Phase",
   "kanban.card.tags": "Tags",
   "kanban.card.noTags": "This board has no tags yet. Add them in the board settings.",
   "kanban.card.save": "Save",
@@ -96,4 +95,9 @@ export const messages = defineMessages("kanban", {
   "kanban.links.add": "Add link",
   "kanban.links.remove": "Remove link {title}",
   "kanban.links.empty": "No links in this tab.",
+  "kanban.cnpj.button": "Look up address by CNPJ",
+  "kanban.cnpj.busy": "Looking up…",
+  "kanban.cnpj.done": "Address saved in the customer record.",
+  "kanban.cnpj.notFound": "CNPJ not found.",
+  "kanban.cnpj.failed": "Could not look up the CNPJ right now.",
 });

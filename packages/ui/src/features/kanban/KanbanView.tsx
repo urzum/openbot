@@ -31,10 +31,12 @@ import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import {
+  cnpjDigits,
   dropIndex,
   KANBAN_DEFAULT_PHASE_TEXT,
   KANBAN_TONE_BADGE,
   KANBAN_TONE_TEXT,
+  type KanbanAddressResult,
   type KanbanAgent,
   type KanbanCustomer,
   moneyInput,
@@ -48,6 +50,7 @@ export interface KanbanViewProps {
   agents: readonly KanbanAgent[];
   customers?: readonly KanbanCustomer[] | undefined;
   openUrl?: ((url: string) => void) | undefined;
+  onFillAddress?: ((customer: KanbanCustomer) => Promise<KanbanAddressResult>) | undefined;
   apply: (change: KanbanChange) => Promise<KanbanApplyResult | null>;
 }
 
@@ -343,8 +346,17 @@ function SettingsDialog(props: {
   );
 }
 
-function CustomerInfo(props: { customer: KanbanCustomer }) {
+function CustomerInfo(props: {
+  customer: KanbanCustomer;
+  onFillAddress: ((customer: KanbanCustomer) => Promise<KanbanAddressResult>) | undefined;
+}) {
   const { t } = useText();
+  const [state, setState] = createSignal<KanbanAddressResult | "busy" | null>(null);
+  const fill = async () => {
+    if (props.onFillAddress === undefined) return;
+    setState("busy");
+    setState(await props.onFillAddress(props.customer));
+  };
   const rows = (): [string, string][] => [
     [t("kanban.card.contactName"), props.customer.contactName],
     [t("kanban.card.contactEmail"), props.customer.contactEmail],
@@ -362,6 +374,22 @@ function CustomerInfo(props: { customer: KanbanCustomer }) {
           </>
         )}
       </For>
+      <Show when={props.onFillAddress !== undefined && cnpjDigits(props.customer.taxId) !== null}>
+        <div class="kanban-contact-action">
+          <Button type="button" variant="outline" size="sm" disabled={state() === "busy"} onClick={() => void fill()}>
+            {state() === "busy" ? t("kanban.cnpj.busy") : t("kanban.cnpj.button")}
+          </Button>
+          <Show when={state() === "done"}>
+            <span class="kanban-muted">{t("kanban.cnpj.done")}</span>
+          </Show>
+          <Show when={state() === "notFound"}>
+            <span class="kanban-muted">{t("kanban.cnpj.notFound")}</span>
+          </Show>
+          <Show when={state() === "failed"}>
+            <span class="kanban-muted">{t("kanban.cnpj.failed")}</span>
+          </Show>
+        </div>
+      </Show>
     </dl>
   );
 }
@@ -391,6 +419,7 @@ function CardDialog(props: {
   customers: readonly KanbanCustomer[];
   apply: KanbanViewProps["apply"];
   openUrl: ((url: string) => void) | undefined;
+  onFillAddress: ((customer: KanbanCustomer) => Promise<KanbanAddressResult>) | undefined;
   onClose: () => void;
 }) {
   const { t } = useText();
@@ -535,7 +564,9 @@ function CardDialog(props: {
         <Show when={props.customers.length === 0}>
           <p class="kanban-muted">{t("kanban.card.customerHint")}</p>
         </Show>
-        <Show when={customer()}>{(selected) => <CustomerInfo customer={selected()} />}</Show>
+        <Show when={customer()}>
+          {(selected) => <CustomerInfo customer={selected()} onFillAddress={props.onFillAddress} />}
+        </Show>
         <div class="kanban-grid">
           <Field label={t("kanban.card.value")}>
             <Input
@@ -1020,6 +1051,7 @@ export function KanbanView(props: KanbanViewProps) {
                         phaseId={card().phaseId}
                         customers={props.customers ?? []}
                         openUrl={props.openUrl}
+                        onFillAddress={props.onFillAddress}
                         apply={props.apply}
                         onClose={() => setDialog(null)}
                       />
