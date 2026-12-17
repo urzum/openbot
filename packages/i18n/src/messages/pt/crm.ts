@@ -42,7 +42,7 @@ export const messages = {
   "crm.field.name": "Nome",
   "crm.field.contactName": "Nome do contato",
   "crm.field.contactEmail": "E-mail do contato",
-  "crm.field.phone": "Telefone",
+  "crm.field.phone": "Telefone / WhatsApp",
   "crm.field.billingEmail": "E-mail de cobrança",
   "crm.field.domain": "Site",
   "crm.field.taxId": "ID fiscal",

@@ -108,8 +108,15 @@ function steps(row: Row): KanbanStep[] {
   const result: KanbanStep[] = [];
   for (const item of parseList(row, "steps")) {
     if (!isDynamicRecord(item)) continue;
-    const { id, text: label, done } = item;
-    if (typeof id === "string" && typeof label === "string") result.push({ id, text: label, done: done === true });
+    const { id, text: label, done, dueAt, agentId } = item;
+    if (typeof id === "string" && typeof label === "string")
+      result.push({
+        id,
+        text: label,
+        done: done === true,
+        dueAt: typeof dueAt === "string" && dueAt !== "" ? dueAt : null,
+        agentId: typeof agentId === "string" && agentId !== "" ? agentId : null,
+      });
   }
   return result;
 }
@@ -342,7 +349,13 @@ export class KanbanStore {
     if (edit.steps !== undefined) {
       const kept: KanbanStep[] = edit.steps
         .filter((step) => step.text.trim() !== "")
-        .map((step) => ({ id: randomUUID(), text: step.text.trim(), done: step.done }));
+        .map((step) => ({
+          id: randomUUID(),
+          text: step.text.trim(),
+          done: step.done,
+          dueAt: step.dueAt ?? null,
+          agentId: step.agentId ?? null,
+        }));
       this.#exec("UPDATE kanban_cards SET steps = ? WHERE id = ?", JSON.stringify(kept), cardId);
     }
     if (edit.links !== undefined) {

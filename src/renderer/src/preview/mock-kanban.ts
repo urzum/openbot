@@ -105,7 +105,12 @@ export function mockKanban(seed: MockKanbanSeed): OpenBotDesktopApi["kanban"] {
           valueMinor: change.valueMinor ?? null,
           startsOn: change.startsOn ?? null,
           closesOn: change.closesOn ?? null,
-          steps: (change.steps ?? []).map((step, index) => ({ id: `step-${index}`, ...step })),
+          steps: (change.steps ?? []).map((step, index) => ({
+            id: `step-${index}`,
+            dueAt: null,
+            agentId: null,
+            ...step,
+          })),
           links: (change.links ?? []).map((link, index) => ({ id: `link-${index}`, ...link })),
           createdAt: now(),
           updatedAt: now(),
@@ -124,7 +129,12 @@ export function mockKanban(seed: MockKanbanSeed): OpenBotDesktopApi["kanban"] {
         if (card && change.startsOn !== undefined) card.startsOn = change.startsOn;
         if (card && change.closesOn !== undefined) card.closesOn = change.closesOn;
         if (card && change.steps !== undefined)
-          card.steps = change.steps.map((step, index) => ({ id: `step-${index}`, ...step }));
+          card.steps = change.steps.map((step, index) => ({
+            id: `step-${index}`,
+            dueAt: null,
+            agentId: null,
+            ...step,
+          }));
         if (card && change.links !== undefined)
           card.links = change.links.map((link, index) => ({ id: `link-${index}`, ...link }));
         if (card) card.updatedAt = now();

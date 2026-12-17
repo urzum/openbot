@@ -41,6 +41,8 @@ export interface KanbanStep {
   id: string;
   text: string;
   done: boolean;
+  dueAt: string | null;
+  agentId: string | null;
 }
 
 export interface KanbanLink {
@@ -88,6 +90,8 @@ export interface KanbanSnapshot {
 export interface KanbanStepInput {
   text: string;
   done: boolean;
+  dueAt?: string | null;
+  agentId?: string | null;
 }
 
 export interface KanbanLinkInput {
@@ -178,12 +182,19 @@ function isMinor(value: unknown): boolean {
   return integerInRange(value, 0, KANBAN_LIMITS.valueMinor);
 }
 
+function isDueAt(value: unknown): boolean {
+  if (!isString(value) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return false;
+  return isDay(value.slice(0, 10)) && Number(value.slice(11, 13)) < 24 && Number(value.slice(14, 16)) < 60;
+}
+
 function isStepInput(value: unknown): boolean {
   return (
     isDynamicRecord(value) &&
-    hasOnly(value, ["text", "done"]) &&
+    hasOnly(value, ["text", "done", "dueAt", "agentId"]) &&
     isStepText(value.text) &&
-    typeof value.done === "boolean"
+    typeof value.done === "boolean" &&
+    isNullable(value.dueAt, isDueAt) &&
+    isNullable(value.agentId, isIdentifier)
   );
 }
 
@@ -315,7 +326,14 @@ function isNamedTone(value: unknown): boolean {
 }
 
 function isStep(value: unknown): boolean {
-  return isDynamicRecord(value) && isIdentifier(value.id) && isStepText(value.text) && typeof value.done === "boolean";
+  return (
+    isDynamicRecord(value) &&
+    isIdentifier(value.id) &&
+    isStepText(value.text) &&
+    typeof value.done === "boolean" &&
+    (value.dueAt === null || isDueAt(value.dueAt)) &&
+    (value.agentId === null || isIdentifier(value.agentId))
+  );
 }
 
 function isLink(value: unknown): boolean {

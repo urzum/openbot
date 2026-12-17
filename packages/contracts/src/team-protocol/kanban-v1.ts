@@ -32,7 +32,8 @@ const day = string(10);
 const stepText = string(KANBAN_LIMITS.stepText);
 const url = string(KANBAN_LIMITS.url);
 const linkKind = oneOf(...KANBAN_LINK_KINDS);
-const stepInput = fields({ text: stepText, done: boolean });
+const dueAt = string(16);
+const stepInput = fields({ text: stepText, done: boolean }, { dueAt: nullable(dueAt), agentId: nullable(identifier) });
 const linkInput = fields({ kind: linkKind, title: name, url });
 const cardEdit = {
   customerId: nullable(identifier),
@@ -85,7 +86,16 @@ const card = fields({
   valueMinor: nullable(count),
   startsOn: nullable(day),
   closesOn: nullable(day),
-  steps: list(fields({ id: identifier, text: stepText, done: boolean }), KANBAN_LIMITS.steps),
+  steps: list(
+    fields({
+      id: identifier,
+      text: stepText,
+      done: boolean,
+      dueAt: nullable(dueAt),
+      agentId: nullable(identifier),
+    }),
+    KANBAN_LIMITS.steps,
+  ),
   links: list(fields({ id: identifier, kind: linkKind, title: name, url }), KANBAN_LIMITS.links),
   createdAt: timestamp,
   updatedAt: timestamp,

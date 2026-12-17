@@ -71,7 +71,7 @@ async function main(): Promise<void> {
     steps: [
       { text: "Ligar para o cliente", done: true },
       { text: "  ", done: false },
-      { text: "Mandar WhatsApp", done: false },
+      { text: "Mandar WhatsApp", done: false, dueAt: "2026-12-18T14:30", agentId: "agent-9" },
     ],
     links: [
       { kind: "document", title: "Proposta", url: "https://example.com/proposta" },

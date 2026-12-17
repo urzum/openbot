@@ -29,16 +29,18 @@ import {
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import {
   cnpjDigits,
   dropIndex,
+  isValidCnpj,
   KANBAN_DEFAULT_PHASE_TEXT,
   KANBAN_TONE_BADGE,
   KANBAN_TONE_TEXT,
-  type KanbanAddressResult,
   type KanbanAgent,
+  type KanbanCnpjLookup,
   type KanbanCustomer,
+  type KanbanCustomerDraft,
   moneyInput,
   parseMoney,
   uniqueName,
@@ -50,7 +52,8 @@ export interface KanbanViewProps {
   agents: readonly KanbanAgent[];
   customers?: readonly KanbanCustomer[] | undefined;
   openUrl?: ((url: string) => void) | undefined;
-  onFillAddress?: ((customer: KanbanCustomer) => Promise<KanbanAddressResult>) | undefined;
+  onLookupCnpj?: ((cnpj: string) => Promise<KanbanCnpjLookup>) | undefined;
+  onSaveCustomer?: ((draft: KanbanCustomerDraft) => Promise<string | null>) | undefined;
   apply: (change: KanbanChange) => Promise<KanbanApplyResult | null>;
 }
 
@@ -176,6 +179,52 @@ function SettingsDialog(props: {
   const { t } = useText();
   const board = () => props.board;
   const send = (change: KanbanChange) => void props.apply(change);
+  const original: Kanban = structuredClone(props.board);
+  const [reverting, setReverting] = createSignal(false);
+  const revert = async () => {
+    setReverting(true);
+    const current = props.board;
+    const changes: KanbanChange[] = [];
+    if (
+      current.name !== original.name ||
+      current.description !== original.description ||
+      current.agentId !== original.agentId
+    )
+      changes.push({
+        kind: "kanban-update",
+        kanbanId: original.id,
+        name: original.name,
+        description: original.description,
+        agentId: original.agentId,
+      });
+    const keptPhases = new Set(original.phases.map((phase) => phase.id));
+    for (const phase of current.phases)
+      if (!keptPhases.has(phase.id)) changes.push({ kind: "phase-delete", phaseId: phase.id });
+    original.phases.forEach((phase, index) => {
+      const now = current.phases.find((item) => item.id === phase.id);
+      if (now === undefined) return;
+      if (now.name !== phase.name || now.tone !== phase.tone)
+        changes.push({ kind: "phase-update", phaseId: phase.id, name: phase.name, tone: phase.tone });
+      const position = current.phases
+        .filter((item) => keptPhases.has(item.id))
+        .findIndex((item) => item.id === phase.id);
+      if (position !== index) changes.push({ kind: "phase-move", phaseId: phase.id, index });
+    });
+    const keptTags = new Set(original.tags.map((tag) => tag.id));
+    for (const tag of current.tags) if (!keptTags.has(tag.id)) changes.push({ kind: "tag-delete", tagId: tag.id });
+    for (const tag of original.tags) {
+      const now = current.tags.find((item) => item.id === tag.id);
+      if (now === undefined)
+        changes.push({ kind: "tag-create", kanbanId: original.id, name: tag.name, tone: tag.tone });
+      else if (now.name !== tag.name || now.tone !== tag.tone)
+        changes.push({ kind: "tag-update", tagId: tag.id, name: tag.name, tone: tag.tone });
+    }
+    try {
+      for (const change of changes) await props.apply(change);
+    } finally {
+      props.onClose();
+    }
+  };
   return (
     <DialogFrame title={t("kanban.board.settingsTitle", { name: board().name })} onClose={props.onClose}>
       <div class="kanban-form">
@@ -337,7 +386,10 @@ function SettingsDialog(props: {
             <Trash2 />
             {t("kanban.board.delete")}
           </Button>
-          <Button type="button" onClick={props.onClose}>
+          <Button type="button" variant="ghost" disabled={reverting()} onClick={() => void revert()}>
+            {t("kanban.board.cancel")}
+          </Button>
+          <Button type="button" disabled={reverting()} onClick={props.onClose}>
             {t("kanban.board.done")}
           </Button>
         </div>
@@ -346,67 +398,152 @@ function SettingsDialog(props: {
   );
 }
 
-function CustomerInfo(props: {
-  customer: KanbanCustomer;
-  onFillAddress: ((customer: KanbanCustomer) => Promise<KanbanAddressResult>) | undefined;
+const NEW_CUSTOMER = "__new__";
+
+type CnpjState = "busy" | "found" | "notFound" | "failed" | null;
+
+function CustomerFields(props: {
+  draft: KanbanCustomerDraft;
+  onChange: (patch: Partial<KanbanCustomerDraft>) => void;
+  onLookupCnpj: ((cnpj: string) => Promise<KanbanCnpjLookup>) | undefined;
 }) {
   const { t } = useText();
-  const [state, setState] = createSignal<KanbanAddressResult | "busy" | null>(null);
-  const fill = async () => {
-    if (props.onFillAddress === undefined) return;
+  const [state, setState] = createSignal<CnpjState>(null);
+  const digits = () => cnpjDigits(props.draft.taxId);
+  const validCnpj = () => isValidCnpj(digits());
+  const lookup = async () => {
+    if (props.onLookupCnpj === undefined || !validCnpj()) return;
     setState("busy");
-    setState(await props.onFillAddress(props.customer));
+    const result = await props.onLookupCnpj(digits());
+    if (result.status !== "ok") {
+      setState(result.status);
+      return;
+    }
+    const { company } = result;
+    props.onChange({
+      ...(company.name === "" ? {} : { name: company.name }),
+      ...(company.address === "" ? {} : { address: company.address }),
+      ...(company.phone === "" ? {} : { phone: company.phone }),
+      ...(company.email === "" ? {} : { contactEmail: company.email }),
+    });
+    setState("found");
   };
-  const rows = (): [string, string][] => [
-    [t("kanban.card.contactName"), props.customer.contactName],
-    [t("kanban.card.contactEmail"), props.customer.contactEmail],
-    [t("kanban.card.contactPhone"), props.customer.phone],
-    [t("kanban.card.taxId"), props.customer.taxId],
-    [t("kanban.card.address"), props.customer.address],
-  ];
   return (
-    <dl class="kanban-contact">
-      <For each={rows()}>
-        {([label, value]) => (
-          <>
-            <dt>{label}</dt>
-            <dd data-empty={value === "" ? "" : undefined}>{value === "" ? t("kanban.card.contactEmpty") : value}</dd>
-          </>
-        )}
-      </For>
-      <Show when={props.onFillAddress !== undefined}>
-        <div class="kanban-contact-action">
+    <div class="kanban-contact-form">
+      <Field label={t("kanban.card.customerName")}>
+        <Input
+          value={props.draft.name}
+          maxlength={KANBAN_LIMITS.name}
+          onValueChange={(name) => props.onChange({ name })}
+        />
+      </Field>
+      <div class="kanban-row kanban-row-end">
+        <Field label={t("kanban.card.taxId")}>
+          <Input
+            inputmode="numeric"
+            value={props.draft.taxId}
+            maxlength={32}
+            onValueChange={(taxId) => {
+              setState(null);
+              props.onChange({ taxId });
+            }}
+          />
+        </Field>
+        <Show when={props.onLookupCnpj !== undefined}>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            disabled={state() === "busy" || cnpjDigits(props.customer.taxId) === null}
-            onClick={() => void fill()}
+            disabled={state() === "busy" || !validCnpj()}
+            onClick={() => void lookup()}
           >
             {state() === "busy" ? t("kanban.cnpj.busy") : t("kanban.cnpj.button")}
           </Button>
-          <Show when={cnpjDigits(props.customer.taxId) === null}>
-            <span class="kanban-muted">{t("kanban.cnpj.missing")}</span>
-          </Show>
-          <Show when={state() === "done"}>
-            <span class="kanban-muted">{t("kanban.cnpj.done")}</span>
-          </Show>
-          <Show when={state() === "notFound"}>
-            <span class="kanban-muted">{t("kanban.cnpj.notFound")}</span>
-          </Show>
-          <Show when={state() === "failed"}>
-            <span class="kanban-muted">{t("kanban.cnpj.failed")}</span>
-          </Show>
-        </div>
+        </Show>
+      </div>
+      <Show when={props.draft.taxId.trim() === ""}>
+        <p class="kanban-muted">{t("kanban.cnpj.missing")}</p>
       </Show>
-    </dl>
+      <Show when={props.draft.taxId.trim() !== "" && !validCnpj()}>
+        <p class="kanban-muted">{t("kanban.cnpj.invalid", { count: digits().length })}</p>
+      </Show>
+      <Show when={state() === "found"}>
+        <p class="kanban-muted">{t("kanban.cnpj.found")}</p>
+      </Show>
+      <Show when={state() === "notFound"}>
+        <p class="kanban-muted">{t("kanban.cnpj.notFound")}</p>
+      </Show>
+      <Show when={state() === "failed"}>
+        <p class="kanban-muted">{t("kanban.cnpj.failed")}</p>
+      </Show>
+      <div class="kanban-grid">
+        <Field label={t("kanban.card.contactName")}>
+          <Input
+            value={props.draft.contactName}
+            maxlength={KANBAN_LIMITS.name}
+            onValueChange={(contactName) => props.onChange({ contactName })}
+          />
+        </Field>
+        <Field label={t("kanban.card.contactPhone")}>
+          <Input
+            inputmode="tel"
+            value={props.draft.phone}
+            maxlength={64}
+            onValueChange={(phone) => props.onChange({ phone })}
+          />
+        </Field>
+        <Field label={t("kanban.card.contactEmail")}>
+          <Input
+            inputmode="email"
+            value={props.draft.contactEmail}
+            maxlength={KANBAN_LIMITS.name}
+            onValueChange={(contactEmail) => props.onChange({ contactEmail })}
+          />
+        </Field>
+      </div>
+      <Field label={t("kanban.card.address")}>
+        <Input value={props.draft.address} maxlength={500} onValueChange={(address) => props.onChange({ address })} />
+      </Field>
+    </div>
   );
 }
 
 interface StepDraft {
   text: string;
   done: boolean;
+  dueAt: string;
+  agentId: string;
 }
+
+const emptyDraft = (): KanbanCustomerDraft => ({
+  id: null,
+  revision: 0,
+  name: "",
+  contactName: "",
+  contactEmail: "",
+  phone: "",
+  taxId: "",
+  address: "",
+});
+
+const draftOf = (customer: KanbanCustomer): KanbanCustomerDraft => ({
+  id: customer.id,
+  revision: customer.revision,
+  name: customer.name,
+  contactName: customer.contactName,
+  contactEmail: customer.contactEmail,
+  phone: customer.phone,
+  taxId: customer.taxId,
+  address: customer.address,
+});
+
+const sameCustomer = (draft: KanbanCustomerDraft, customer: KanbanCustomer): boolean =>
+  draft.name.trim() === customer.name &&
+  draft.contactName.trim() === customer.contactName &&
+  draft.contactEmail.trim() === customer.contactEmail &&
+  draft.phone.trim() === customer.phone &&
+  draft.taxId.trim() === customer.taxId &&
+  draft.address.trim() === customer.address;
 
 interface LinkDraft {
   kind: KanbanLinkKind;
@@ -426,9 +563,11 @@ function CardDialog(props: {
   cardId: string | null;
   phaseId: string;
   customers: readonly KanbanCustomer[];
+  agents: readonly KanbanAgent[];
   apply: KanbanViewProps["apply"];
   openUrl: ((url: string) => void) | undefined;
-  onFillAddress: ((customer: KanbanCustomer) => Promise<KanbanAddressResult>) | undefined;
+  onLookupCnpj: ((cnpj: string) => Promise<KanbanCnpjLookup>) | undefined;
+  onSaveCustomer: ((draft: KanbanCustomerDraft) => Promise<string | null>) | undefined;
   onClose: () => void;
 }) {
   const { t } = useText();
@@ -442,9 +581,16 @@ function CardDialog(props: {
   const [startsOn, setStartsOn] = createSignal(card()?.startsOn ?? "");
   const [closesOn, setClosesOn] = createSignal(card()?.closesOn ?? "");
   const [steps, setSteps] = createSignal<readonly StepDraft[]>(
-    (card()?.steps ?? []).map((step) => ({ text: step.text, done: step.done })),
+    (card()?.steps ?? []).map((step) => ({
+      text: step.text,
+      done: step.done,
+      dueAt: step.dueAt ?? "",
+      agentId: step.agentId ?? "",
+    })),
   );
   const [newStep, setNewStep] = createSignal("");
+  const [newStepAt, setNewStepAt] = createSignal("");
+  const [newStepAgent, setNewStepAgent] = createSignal(props.board.agentId ?? "");
   const [links, setLinks] = createSignal<readonly LinkDraft[]>(
     (card()?.links ?? []).map((link) => ({ kind: link.kind, title: link.title, url: link.url })),
   );
@@ -453,9 +599,30 @@ function CardDialog(props: {
   const [linkUrl, setLinkUrl] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const money = () => parseMoney(value());
-  const valid = () => title().trim() !== "" && money() !== undefined && !busy();
   const customer = () => props.customers.find((item) => item.id === customerId());
+  const [customerDraft, setCustomerDraft] = createSignal<KanbanCustomerDraft>(
+    (() => {
+      const found = props.customers.find((item) => item.id === card()?.customerId);
+      return found === undefined ? emptyDraft() : draftOf(found);
+    })(),
+  );
+  createEffect(
+    () => customer(),
+    (selected) => {
+      if (selected !== undefined && customerDraft().id !== selected.id) setCustomerDraft(draftOf(selected));
+    },
+  );
+  const choosingCustomer = (id: string) => {
+    setCustomerId(id);
+    const found = props.customers.find((item) => item.id === id);
+    setCustomerDraft(found === undefined ? emptyDraft() : draftOf(found));
+  };
   const customerLabel = () => customer()?.name ?? card()?.customerName ?? "";
+  const valid = () =>
+    title().trim() !== "" &&
+    money() !== undefined &&
+    !busy() &&
+    (customerId() !== NEW_CUSTOMER || customerDraft().name.trim() !== "");
   const toggle = (tagId: string, on: boolean) =>
     setTagIds((current) =>
       on ? [...current.filter((id) => id !== tagId), tagId] : current.filter((id) => id !== tagId),
@@ -463,8 +630,9 @@ function CardDialog(props: {
   const addStep = () => {
     const text = newStep().trim();
     if (text === "") return;
-    setSteps((current) => [...current, { text, done: false }]);
+    setSteps((current) => [...current, { text, done: false, dueAt: newStepAt(), agentId: newStepAgent() }]);
     setNewStep("");
+    setNewStepAt("");
   };
   const addLink = () => {
     const url = linkUrl().trim();
@@ -480,16 +648,36 @@ function CardDialog(props: {
       const existing = card();
       const pendingStep = newStep().trim();
       const pendingUrl = linkUrl().trim();
-      const stepList = pendingStep === "" ? steps() : [...steps(), { text: pendingStep, done: false }];
+      const stepList =
+        pendingStep === ""
+          ? steps()
+          : [...steps(), { text: pendingStep, done: false, dueAt: newStepAt(), agentId: newStepAgent() }];
       const linkList =
         pendingUrl === "" ? links() : [...links(), { kind: linkTab(), title: linkTitle().trim(), url: pendingUrl }];
+      let linkedId: string | null = customerId() === "" ? null : customerId();
+      let linkedName = "";
+      if (customerId() !== "") {
+        const draft = customerDraft();
+        const original = customer();
+        linkedName = draft.name.trim() || customerLabel();
+        const changed = original === undefined || !sameCustomer(draft, original);
+        if (changed && props.onSaveCustomer !== undefined) {
+          linkedId = await props.onSaveCustomer(draft);
+          if (linkedId === null) return;
+        }
+      }
       const details = {
-        customerId: customerId() === "" ? null : customerId(),
-        customerName: customerId() === "" ? "" : customerLabel(),
+        customerId: linkedId,
+        customerName: linkedName,
         valueMinor: money() ?? null,
         startsOn: startsOn() === "" ? null : startsOn(),
         closesOn: closesOn() === "" ? null : closesOn(),
-        steps: stepList.map((step) => ({ text: step.text, done: step.done })),
+        steps: stepList.map((step) => ({
+          text: step.text,
+          done: step.done,
+          dueAt: step.dueAt === "" ? null : step.dueAt,
+          agentId: step.agentId === "" ? null : step.agentId,
+        })),
         links: linkList.map((link) => ({ kind: link.kind, title: link.title, url: link.url })),
       };
       if (existing === undefined) {
@@ -562,19 +750,26 @@ function CardDialog(props: {
           </For>
         </div>
         <Field label={t("kanban.card.customer")}>
-          <NativeSelect value={customerId()} onChange={(event) => setCustomerId(event.currentTarget.value)}>
+          <NativeSelect value={customerId()} onChange={(event) => choosingCustomer(event.currentTarget.value)}>
             <option value="">{t("kanban.card.customerNone")}</option>
+            <Show when={props.onSaveCustomer !== undefined}>
+              <option value={NEW_CUSTOMER}>{t("kanban.card.customerNew")}</option>
+            </Show>
             <Show when={customerId() !== "" && customer() === undefined}>
               <option value={customerId()}>{t("kanban.card.customerMissing", { name: customerLabel() })}</option>
             </Show>
             <For each={props.customers}>{(item) => <option value={item.id}>{item.name}</option>}</For>
           </NativeSelect>
         </Field>
-        <Show when={props.customers.length === 0}>
+        <Show when={props.customers.length === 0 && props.onSaveCustomer === undefined}>
           <p class="kanban-muted">{t("kanban.card.customerHint")}</p>
         </Show>
-        <Show when={customer()}>
-          {(selected) => <CustomerInfo customer={selected()} onFillAddress={props.onFillAddress} />}
+        <Show when={customerId() !== ""}>
+          <CustomerFields
+            draft={customerDraft()}
+            onChange={(patch) => setCustomerDraft((current) => ({ ...current, ...patch }))}
+            onLookupCnpj={props.onLookupCnpj}
+          />
         </Show>
         <div class="kanban-grid">
           <Field label={t("kanban.card.value")}>
@@ -608,25 +803,50 @@ function CardDialog(props: {
           </h3>
           <For each={steps()}>
             {(step, index) => (
-              <div class="kanban-row">
-                <Checkbox
-                  aria-label={t("kanban.steps.done", { text: step.text })}
-                  checked={step.done}
-                  onChange={(event) => {
-                    const done = event.currentTarget.checked;
-                    setSteps((current) => current.map((item, at) => (at === index() ? { ...item, done } : item)));
-                  }}
-                />
-                <span class="kanban-step-text" data-done={step.done ? "" : undefined}>
-                  {step.text}
-                </span>
-                <IconButton
-                  label={t("kanban.steps.remove", { text: step.text })}
-                  variant="destructive-ghost"
-                  onClick={() => setSteps((current) => current.filter((_, at) => at !== index()))}
-                >
-                  <Trash2 />
-                </IconButton>
+              <div class="kanban-step">
+                <div class="kanban-row">
+                  <Checkbox
+                    aria-label={t("kanban.steps.done", { text: step.text })}
+                    checked={step.done}
+                    onChange={(event) => {
+                      const done = event.currentTarget.checked;
+                      setSteps((current) => current.map((item, at) => (at === index() ? { ...item, done } : item)));
+                    }}
+                  />
+                  <span class="kanban-step-text" data-done={step.done ? "" : undefined}>
+                    {step.text}
+                  </span>
+                  <IconButton
+                    label={t("kanban.steps.remove", { text: step.text })}
+                    variant="destructive-ghost"
+                    onClick={() => setSteps((current) => current.filter((_, at) => at !== index()))}
+                  >
+                    <Trash2 />
+                  </IconButton>
+                </div>
+                <div class="kanban-step-schedule">
+                  <NativeSelect
+                    size="sm"
+                    aria-label={t("kanban.steps.agent")}
+                    value={step.agentId}
+                    onChange={(event) => {
+                      const agentId = event.currentTarget.value;
+                      setSteps((current) => current.map((item, at) => (at === index() ? { ...item, agentId } : item)));
+                    }}
+                  >
+                    <option value="">{t("kanban.steps.onlyMe")}</option>
+                    <For each={props.agents}>{(agent) => <option value={agent.id}>{agent.name}</option>}</For>
+                  </NativeSelect>
+                  <Input
+                    size="sm"
+                    type="datetime-local"
+                    aria-label={t("kanban.steps.when")}
+                    value={step.dueAt}
+                    onValueChange={(dueAt) =>
+                      setSteps((current) => current.map((item, at) => (at === index() ? { ...item, dueAt } : item)))
+                    }
+                  />
+                </div>
               </div>
             )}
           </For>
@@ -648,6 +868,24 @@ function CardDialog(props: {
               <Plus />
               {t("kanban.steps.add")}
             </Button>
+          </div>
+          <div class="kanban-step-schedule">
+            <NativeSelect
+              size="sm"
+              aria-label={t("kanban.steps.agent")}
+              value={newStepAgent()}
+              onChange={(event) => setNewStepAgent(event.currentTarget.value)}
+            >
+              <option value="">{t("kanban.steps.onlyMe")}</option>
+              <For each={props.agents}>{(agent) => <option value={agent.id}>{agent.name}</option>}</For>
+            </NativeSelect>
+            <Input
+              size="sm"
+              type="datetime-local"
+              aria-label={t("kanban.steps.when")}
+              value={newStepAt()}
+              onValueChange={setNewStepAt}
+            />
           </div>
         </section>
         <section class="kanban-section">
@@ -1059,8 +1297,10 @@ export function KanbanView(props: KanbanViewProps) {
                         cardId={card().cardId}
                         phaseId={card().phaseId}
                         customers={props.customers ?? []}
+                        agents={props.agents}
                         openUrl={props.openUrl}
-                        onFillAddress={props.onFillAddress}
+                        onLookupCnpj={props.onLookupCnpj}
+                        onSaveCustomer={props.onSaveCustomer}
                         apply={props.apply}
                         onClose={() => setDialog(null)}
                       />

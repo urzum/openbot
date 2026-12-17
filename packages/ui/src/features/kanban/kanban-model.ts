@@ -94,9 +94,41 @@ export function webUrl(value: string): string | null {
   }
 }
 
-export function cnpjDigits(taxId: string): string | null {
-  const digits = taxId.replace(/\D/g, "");
-  return digits.length === 14 ? digits : null;
+export function cnpjDigits(taxId: string): string {
+  return taxId.replace(/\D/g, "");
 }
 
-export type KanbanAddressResult = "done" | "notFound" | "failed";
+export function isValidCnpj(digits: string): boolean {
+  if (!/^\d{14}$/.test(digits) || /^(\d)\1+$/.test(digits)) return false;
+  const check = (length: number): number => {
+    let sum = 0;
+    let weight = length - 7;
+    for (let index = 0; index < length; index += 1) {
+      sum += Number(digits[index]) * weight;
+      weight = weight === 2 ? 9 : weight - 1;
+    }
+    const rest = sum % 11;
+    return rest < 2 ? 0 : 11 - rest;
+  };
+  return check(12) === Number(digits[12]) && check(13) === Number(digits[13]);
+}
+
+export interface KanbanCustomerDraft {
+  id: string | null;
+  revision: number;
+  name: string;
+  contactName: string;
+  contactEmail: string;
+  phone: string;
+  taxId: string;
+  address: string;
+}
+
+export interface KanbanCompany {
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+}
+
+export type KanbanCnpjLookup = { status: "ok"; company: KanbanCompany } | { status: "notFound" | "failed" };

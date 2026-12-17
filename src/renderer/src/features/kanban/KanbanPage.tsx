@@ -1,6 +1,8 @@
 import { KANBAN_CAPABILITY } from "@openbot/contracts/team-protocol/kanban-v1";
+import { toast } from "@openbot/ui";
 import { KanbanView } from "@openbot/ui/features/kanban/KanbanView";
-import { cnpjDigits, type KanbanAddressResult, type KanbanCustomer } from "@openbot/ui/features/kanban/kanban-model";
+import type { KanbanCnpjLookup, KanbanCustomer, KanbanCustomerDraft } from "@openbot/ui/features/kanban/kanban-model";
+import { useText } from "@openbot/ui/text";
 import { createSignal, onCleanup, Show } from "solid-js";
 import { appPort } from "../../app-port";
 import { useAgents } from "../agents/agents-context";
@@ -14,6 +16,10 @@ const CUSTOMER_PAGES = 10;
 const CUSTOMER_REFRESH_MS = 60_000;
 
 interface BrasilApiCompany {
+  razao_social?: unknown;
+  nome_fantasia?: unknown;
+  ddd_telefone_1?: unknown;
+  email?: unknown;
   descricao_tipo_de_logradouro?: unknown;
   logradouro?: unknown;
   numero?: unknown;
@@ -43,6 +49,34 @@ function companyAddress(company: BrasilApiCompany): string {
   ]
     .filter(Boolean)
     .join(" - ");
+}
+
+function companyPhone(value: unknown): string {
+  const digits = part(value).replace(/\D/g, "");
+  if (digits.length < 10) return digits;
+  const area = digits.slice(0, 2);
+  const rest = digits.slice(2);
+  return `(${area}) ${rest.slice(0, rest.length - 4)}-${rest.slice(-4)}`;
+}
+
+async function lookupCnpj(cnpj: string): Promise<KanbanCnpjLookup> {
+  try {
+    const response = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`);
+    if (response.status === 404 || response.status === 400) return { status: "notFound" };
+    if (!response.ok) return { status: "failed" };
+    const company: BrasilApiCompany = await response.json();
+    return {
+      status: "ok",
+      company: {
+        name: part(company.nome_fantasia) || part(company.razao_social),
+        address: companyAddress(company),
+        phone: companyPhone(company.ddd_telefone_1),
+        email: part(company.email).toLowerCase(),
+      },
+    };
+  } catch {
+    return { status: "failed" };
+  }
 }
 
 interface Customers {
@@ -88,44 +122,54 @@ function createCustomers(serverId: string): Customers {
   return { list: customers, reload: load };
 }
 
-async function fillAddress(
-  serverId: string,
-  customer: KanbanCustomer,
-  reload: () => Promise<void>,
-): Promise<KanbanAddressResult> {
-  const cnpj = cnpjDigits(customer.taxId);
-  if (cnpj === null) return "notFound";
-  try {
-    const response = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`);
-    if (response.status === 404 || response.status === 400) return "notFound";
-    if (!response.ok) return "failed";
-    const company: BrasilApiCompany = await response.json();
-    const address = companyAddress(company);
-    if (address === "") return "notFound";
-    await desktopCrmHost(serverId).apply({
-      kind: "customer-update",
-      customerId: customer.id,
-      patch: { address },
-      baseRevision: customer.revision,
-    });
-    await reload();
-    return "done";
-  } catch {
-    return "failed";
-  }
-}
-
 export function KanbanScreen(props: { serverId: string }) {
   const { agentList } = useAgents();
   const kanban = createKanbanController(desktopKanbanHost(props.serverId));
   const customers = createCustomers(props.serverId);
+  const { t, errorMessage } = useText();
+  const saveCustomer = async (draft: KanbanCustomerDraft): Promise<string | null> => {
+    const crm = desktopCrmHost(props.serverId);
+    const text = {
+      contactName: draft.contactName.trim(),
+      contactEmail: draft.contactEmail.trim(),
+      phone: draft.phone.trim(),
+      taxId: draft.taxId.trim(),
+      address: draft.address.trim(),
+    };
+    try {
+      if (draft.id === null) {
+        const created = await crm.apply({
+          kind: "customer-create",
+          customer: { name: draft.name.trim(), currency: "BRL", ...text },
+        });
+        await customers.reload();
+        return created.ok ? created.id : null;
+      }
+      const updated = await crm.apply({
+        kind: "customer-update",
+        customerId: draft.id,
+        patch: { name: draft.name.trim(), ...text },
+        baseRevision: draft.revision,
+      });
+      await customers.reload();
+      if (!updated.ok) {
+        toast.error(t("kanban.customer.conflict"));
+        return null;
+      }
+      return draft.id;
+    } catch (error) {
+      toast.error(errorMessage(error, t("kanban.customer.failed")));
+      return null;
+    }
+  };
   return (
     <div class="kanban-embedded">
       <KanbanView
         data={kanban.data()}
         agents={agentList()}
         customers={customers.list()}
-        onFillAddress={(customer) => fillAddress(props.serverId, customer, customers.reload)}
+        onLookupCnpj={lookupCnpj}
+        onSaveCustomer={saveCustomer}
         apply={kanban.apply}
         openUrl={(url) => void appPort().openUrl(url)}
       />
