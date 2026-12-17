@@ -294,3 +294,12 @@
   gap: var(--openbot-space-2);
   padding-inline-start: var(--openbot-space-6);
 }
+
+.kanban-contact-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-sm);
+}
