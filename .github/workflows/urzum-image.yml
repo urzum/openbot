@@ -66,6 +66,20 @@ jobs:
             echo "Coolify secrets are not set: redeploy it by hand."
             exit 0
           fi
-          curl --fail --silent --show-error \
-            --header "Authorization: Bearer $COOLIFY_TOKEN" \
-            "${COOLIFY_URL%/}/api/v1/deploy?uuid=$COOLIFY_SERVICE_UUID&force=true"
+          base="$(printf '%s' "$COOLIFY_URL" | sed -E 's#^(https?://[^/]+).*#\1#')"
+          url="$base/api/v1/deploy?uuid=$COOLIFY_SERVICE_UUID&force=true"
+          for method in GET POST; do
+            code="$(curl --silent --show-error --output response.txt --write-out '%{http_code}' \
+              --request "$method" --header "Authorization: Bearer $COOLIFY_TOKEN" "$url")"
+            echo "Coolify answered $code to $method $base/api/v1/deploy"
+            if [ "$code" -ge 200 ] && [ "$code" -lt 300 ]; then
+              cat response.txt
+              exit 0
+            fi
+            head -c 400 response.txt
+            echo
+            if [ "$code" != 405 ]; then
+              break
+            fi
+          done
+          exit 1
