@@ -178,6 +178,7 @@ import {
   decodeQuitShortcutHint,
   decodeRoutine,
   decodeRoutineCalendar,
+  decodeRoutineCalendarWorkflows,
   decodeRoutineFeed,
   decodeRoutineRun,
   decodeRoutineRuns,
@@ -1695,6 +1696,7 @@ const openbotApi: OpenBotDesktopApi = {
       listRoutineRuns: decodeRoutineRuns,
       automationRunCommand: decodeAutomationRunCommand,
       routineCalendar: decodeRoutineCalendar,
+      routineCalendarWorkflows: decodeRoutineCalendarWorkflows,
     }),
     ...bridgeGroup(IPC_ENDPOINTS.channelMemories, {
       listChannelMemories: decodeChannelMemories,
